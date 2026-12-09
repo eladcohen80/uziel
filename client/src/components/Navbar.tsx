@@ -61,6 +61,7 @@ export default function Navbar() {
             {isAdmin && <NavLink to="/teacherForm" onClick={close}>הוספת איש צוות</NavLink>}
             <NavLink to="/pupiles" onClick={close}>תלמידים</NavLink>
             <NavLink to="/pupilForm" onClick={close}>הוספת תלמיד</NavLink>
+            {isAdmin && <NavLink to="/meetings" onClick={close}>פגישות</NavLink>}
           </>
         )}
       </div>

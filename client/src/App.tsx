@@ -5,6 +5,7 @@ import TeacherFormPage from './pages/TeacherFormPage'
 import PupilsPage from './pages/PupilsPage'
 import PupilFormPage from './pages/PupilFormPage'
 import MeetingFormPage from './pages/MeetingFormPage'
+import MeetingsPage from './pages/MeetingsPage'
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
@@ -37,6 +38,7 @@ function App() {
       <Route path="/teacherForm" element={<ProtectedRoute adminOnly><TeacherFormPage /></ProtectedRoute>} />
       <Route path="/teacherForm/:id" element={<ProtectedRoute adminOnly><TeacherFormPage /></ProtectedRoute>} />
       <Route path="/pupiles" element={<ProtectedRoute><PupilsPage /></ProtectedRoute>} />
+      <Route path="/meetings" element={<ProtectedRoute adminOnly><MeetingsPage /></ProtectedRoute>} />
       <Route path="/pupilForm" element={<ProtectedRoute><PupilFormPage /></ProtectedRoute>} />
       <Route path="/pupilForm/:id" element={<ProtectedRoute><PupilFormPage /></ProtectedRoute>} />
       <Route path="/meetingForm" element={<ProtectedRoute><MeetingFormPage /></ProtectedRoute>} />
