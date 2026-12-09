@@ -9,7 +9,14 @@ function ExcelIcon() {
     return <img src={excelIcon} width="22" height="22" aria-hidden="true" alt="" />
 }
 
-export default function Navbar() {
+type NavbarProps = {
+    searchValue?: string
+    onSearchChange?: (value: string) => void
+    searchPlaceholder?: string
+    onExport?: () => void
+}
+
+export default function Navbar({ searchValue, onSearchChange, searchPlaceholder = 'חיפוש...', onExport }: NavbarProps) {
     const navigate = useNavigate()
     const token = localStorage.getItem('token')
     const isAdmin = getStoredUser()?.role === 'admin'
@@ -43,13 +50,16 @@ export default function Navbar() {
       {/* במובייל דף הבית מוצג לצד ההמבורגר ולא בתוך התפריט */}
       {token && <NavLink to="/" className="navbar-home" onClick={close}>דף הבית</NavLink>}
       {/* במובייל תיבת החיפוש מוצגת בשורת ההמבורגר; בדסקטופ היא חלק משורת הסינון */}
-      {pupilsFilter && (
+      {(pupilsFilter || onSearchChange) && (
         <input
           type="search"
           className="navbar-search"
-          value={pupilsFilter.search}
-          onChange={e => pupilsFilter.setSearch(e.target.value)}
-          placeholder="חיפוש..."
+          value={onSearchChange ? searchValue ?? '' : pupilsFilter?.search ?? ''}
+          onChange={e => {
+            if (onSearchChange) onSearchChange(e.target.value)
+            else pupilsFilter?.setSearch(e.target.value)
+          }}
+          placeholder={searchPlaceholder}
         />
       )}
 
@@ -65,9 +75,9 @@ export default function Navbar() {
           </>
         )}
       </div>
-      {pupilsFilter && (
+      {(pupilsFilter || onExport) && (
         <div className="navbar-filters">
-          {seesAllClasses && (
+          {pupilsFilter && seesAllClasses && (
             <label>
               כיתה:{' '}
               <select value={pupilsFilter.selectedClass} onChange={e => pupilsFilter.setSelectedClass(e.target.value)}>
@@ -78,12 +88,14 @@ export default function Navbar() {
               </select>
             </label>
           )}
-          <span className="export-excel">
-            <span>יצא לאקסל:</span>
-            <button type="button" className="export-excel-btn" onClick={() => pupilsFilter.exportHandler?.()} title="יצא לאקסל" aria-label="יצא לאקסל">
-              <ExcelIcon />
-            </button>
-          </span>
+          {(pupilsFilter || onExport) && (
+            <span className="export-excel">
+              <span>יצא לאקסל:</span>
+              <button type="button" className="export-excel-btn" onClick={() => (onExport ?? pupilsFilter?.exportHandler)?.()} title="יצא לאקסל" aria-label="יצא לאקסל">
+                <ExcelIcon />
+              </button>
+            </span>
+          )}
         </div>
       )}
       {/* כפתור ההתנתקות מוצג בסוף השורה, בצד השמאלי */}

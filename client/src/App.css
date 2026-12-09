@@ -179,10 +179,11 @@ body::before {
     padding: 8px 10px;
   }
 
-  /* תיבת החיפוש מתכווצת לפי הרוחב הפנוי כדי שהשורה לא תישבר */
+  /* חיפוש קומפקטי משאיר מקום לקישורים ולפקדי הנאבאר */
   .navbar-search {
-    flex: 1 1 auto;
-    width: 140px;
+    flex: 0 1 160px;
+    width: 160px;
+    max-width: 18vw;
     min-width: 60px;
   }
 }
@@ -1004,34 +1005,6 @@ td.actions button + button {
   white-space: nowrap;
 }
 
-.meetings-toolbar {
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.meetings-toolbar label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1;
-  max-width: 520px;
-  font-weight: 600;
-}
-
-.meetings-toolbar input {
-  width: 100%;
-  min-width: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg);
-  color: var(--text-h);
-  font: inherit;
-}
-
 .meeting-row {
   cursor: pointer;
 }
@@ -1069,22 +1042,6 @@ td.actions button + button {
     border: 0;
     background: transparent;
     box-shadow: none;
-  }
-
-  .meetings-toolbar {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .meetings-toolbar label {
-    align-items: stretch;
-    flex-direction: column;
-    gap: 4px;
-    max-width: none;
-  }
-
-  .meetings-toolbar button {
-    align-self: flex-start;
   }
 
   .meetings-page .meetings-table {
@@ -1170,6 +1127,12 @@ td.actions button + button {
   .pupil-card.meeting-details-card {
     max-height: calc(100svh - 32px);
   }
+}
+
+.pupils-page .avatar-cell,
+.pupils-page .compact-wrap th:nth-child(3),
+.pupils-page .full-wrap th:nth-child(3) {
+  display: none;
 }
 
 /* כרטיס פרטי תלמיד */

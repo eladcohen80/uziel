@@ -102,25 +102,11 @@ export default function MeetingsPage() {
 
   return (
     <div className="page meetings-page">
-      <Navbar />
-      <h1>פגישות</h1>
+      <Navbar searchValue={search} onSearchChange={setSearch} searchPlaceholder="חיפוש פגישות..." onExport={exportToExcel} />
       {error && <p className="form-error" role="alert">{error}</p>}
       {loading ? (
         <p>טוען פגישות...</p>
       ) : (
-        <>
-        <div className="meetings-toolbar">
-          <label>
-            חיפוש:
-            <input
-              type="search"
-              value={search}
-              onChange={event => setSearch(event.target.value)}
-              placeholder="שם, כיתה, תאריך, נושא או פרטים..."
-            />
-          </label>
-          <button type="button" onClick={exportToExcel} disabled={sortedMeetings.length === 0}>ייצוא לאקסל</button>
-        </div>
         <div className="table-wrap meetings-table-wrap">
           <table className="meetings-table">
             <thead>
@@ -168,7 +154,6 @@ export default function MeetingsPage() {
             </tbody>
           </table>
         </div>
-        </>
       )}
       {selectedMeeting && (
         <div className="modal-overlay" onClick={() => setSelectedMeeting(null)}>
