@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import * as XLSX from 'xlsx'
 import Navbar from '../components/Navbar'
 import SortableTh from '../components/SortableTh'
@@ -17,6 +18,7 @@ function formatMeetingDate(date: string): string {
 }
 
 export default function MeetingsPage() {
+  const navigate = useNavigate()
   const [meetings, setMeetings] = useState<Meeting[]>([])
   const [pupilsById, setPupilsById] = useState<Record<string, Pupil>>({})
   const [selectedMeeting, setSelectedMeeting] = useState<Meeting | null>(null)
@@ -169,6 +171,7 @@ export default function MeetingsPage() {
               <div><dt>המלצות</dt><dd>{selectedMeeting.recommendation || 'לא צוינו'}</dd></div>
             </dl>
             <div className="pupil-card-actions">
+              <button type="button" onClick={() => navigate(`/meetingForm/${selectedMeeting.id}`, { state: { returnTo: '/meetings' } })}>עריכה</button>
               <button type="button" onClick={() => setSelectedMeeting(null)}>סגירה</button>
             </div>
           </section>

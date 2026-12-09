@@ -1,6 +1,6 @@
 import type { Meeting } from "../types/Meeting";
 import { useState, useEffect } from "react";
-import { useParams, useNavigate, useSearchParams } from "react-router-dom";
+import { useParams, useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import { getMeetingById, createMeeting, updateMeeting } from "../services/meetingService";
 import { getPupilById } from "../services/pupilService";
 import { getTeachers } from "../services/teacherService";
@@ -30,6 +30,13 @@ export default function MeetingForm() {
     const { id } = useParams<{ id: string }>();
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
+    const location = useLocation();
+    const returnPath = location.state
+        && typeof location.state === 'object'
+        && 'returnTo' in location.state
+        && location.state.returnTo === '/meetings'
+        ? '/meetings'
+        : '/pupiles';
     // ביצירת פגישה חדשה אפשר להעביר pupil_id ב-query string (למשל מכפתור בכרטיס תלמיד)
     const [meeting, setMeeting] = useState<Meeting>({ ...EMPTY_MEETING, pupil_id: searchParams.get('pupil_id') ?? '' });
     const [pupilName, setPupilName] = useState('');
@@ -128,10 +135,10 @@ export default function MeetingForm() {
         try {
             if (id) {
                 await updateMeeting(id, meetingDataToSend);
-                navigate('/pupiles', { state: { meetingSaved: true } });
+                navigate(returnPath, { state: { meetingSaved: true } });
             } else {
                 await createMeeting(meetingDataToSend);
-                navigate('/pupiles', { state: { meetingSaved: true } });
+                navigate(returnPath, { state: { meetingSaved: true } });
             }
         } catch {
             setError("שגיאה בשמירת הפגישה");
