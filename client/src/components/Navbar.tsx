@@ -100,18 +100,18 @@ export default function Navbar({ searchValue, onSearchChange, searchPlaceholder 
               {isAdmin && <NavLink to="/meetings" onClick={close}>פגישות</NavLink>}
             </>
           )}
+          {/* כפתור ההתנתקות מוצג רק כשהתפריט פתוח במובייל */}
+          <span className="navbar-auth">
+            {token ? (
+              <button className="danger" onClick={handleLogout}>התנתקות</button>
+            ) : (
+              <>
+                <NavLink to="/login" onClick={close}>התחברות</NavLink>
+                <NavLink to="/register" onClick={close}>הרשמה</NavLink>
+              </>
+            )}
+          </span>
         </div>
-        {/* כפתור ההתנתקות מוצג רק כשהתפריט פתוח במובייל */}
-        <span className="navbar-auth">
-          {token ? (
-            <button className="danger" onClick={handleLogout}>התנתקות</button>
-          ) : (
-            <>
-              <NavLink to="/login" onClick={close}>התחברות</NavLink>
-              <NavLink to="/register" onClick={close}>הרשמה</NavLink>
-            </>
-          )}
-        </span>
       </div>
     </nav>
   )
