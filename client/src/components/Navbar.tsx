@@ -37,7 +37,8 @@ export default function Navbar({ searchValue, onSearchChange, searchPlaceholder 
       <button
         type="button"
         className="hamburger"
-        aria-label="תפריט"
+        aria-label={open ? 'סגירת תפריט' : 'פתיחת תפריט'}
+        aria-controls="navbar-menu-panel"
         aria-expanded={open}
         onClick={() => setOpen(prev => !prev)}
       >
@@ -49,66 +50,69 @@ export default function Navbar({ searchValue, onSearchChange, searchPlaceholder 
       </button>
       {/* במובייל דף הבית מוצג לצד ההמבורגר ולא בתוך התפריט */}
       {token && <NavLink to="/" className="navbar-home" onClick={close}>דף הבית</NavLink>}
-      {/* במובייל תיבת החיפוש מוצגת בשורת ההמבורגר; בדסקטופ היא חלק משורת הסינון */}
-      {(pupilsFilter || onSearchChange) && (
-        <input
-          type="search"
-          className="navbar-search"
-          value={onSearchChange ? searchValue ?? '' : pupilsFilter?.search ?? ''}
-          onChange={e => {
-            if (onSearchChange) onSearchChange(e.target.value)
-            else pupilsFilter?.setSearch(e.target.value)
-          }}
-          placeholder={searchPlaceholder}
-        />
-      )}
-
-      <div className={`navbar-links${open ? ' open' : ''}`}>
-        {token && (
-          <>
-            <NavLink to="/" className="navbar-home-desktop" onClick={close}>דף הבית</NavLink>
-            <NavLink to="/teachers" onClick={close}>צוות</NavLink>
-            {isAdmin && <NavLink to="/teacherForm" onClick={close}>הוספת איש צוות</NavLink>}
-            <NavLink to="/pupiles" onClick={close}>תלמידים</NavLink>
-            <NavLink to="/pupilForm" onClick={close}>הוספת תלמיד</NavLink>
-            {isAdmin && <NavLink to="/meetings" onClick={close}>פגישות</NavLink>}
-          </>
+      <div id="navbar-menu-panel" className={`navbar-menu-panel${open ? ' open' : ''}`}>
+        {(pupilsFilter || onSearchChange || onExport) && (
+          <div className="navbar-tools">
+            <strong className="navbar-tools-title">חיפוש וסינון</strong>
+            {(pupilsFilter || onSearchChange) && (
+              <input
+                type="search"
+                className="navbar-search"
+                value={onSearchChange ? searchValue ?? '' : pupilsFilter?.search ?? ''}
+                onChange={e => {
+                  if (onSearchChange) onSearchChange(e.target.value)
+                  else pupilsFilter?.setSearch(e.target.value)
+                }}
+                placeholder={searchPlaceholder}
+              />
+            )}
+            {(pupilsFilter || onExport) && (
+              <div className="navbar-filters">
+                {pupilsFilter && seesAllClasses && (
+                  <label>
+                    כיתה:
+                    <select value={pupilsFilter.selectedClass} onChange={e => pupilsFilter.setSelectedClass(e.target.value)}>
+                      <option value="">כל הכיתות</option>
+                      {CLASSES.map(className => (
+                        <option key={className} value={className}>{classLabel(className)}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <span className="export-excel">
+                  <span>יצוא לאקסל</span>
+                  <button type="button" className="export-excel-btn" onClick={() => (onExport ?? pupilsFilter?.exportHandler)?.()} title="יצוא לאקסל" aria-label="יצוא לאקסל">
+                    <ExcelIcon />
+                  </button>
+                </span>
+              </div>
+            )}
+          </div>
         )}
-      </div>
-      {(pupilsFilter || onExport) && (
-        <div className="navbar-filters">
-          {pupilsFilter && seesAllClasses && (
-            <label>
-              כיתה:{' '}
-              <select value={pupilsFilter.selectedClass} onChange={e => pupilsFilter.setSelectedClass(e.target.value)}>
-                <option value="">כל הכיתות</option>
-                {CLASSES.map(className => (
-                  <option key={className} value={className}>{classLabel(className)}</option>
-                ))}
-              </select>
-            </label>
-          )}
-          {(pupilsFilter || onExport) && (
-            <span className="export-excel">
-              <span>יצא לאקסל:</span>
-              <button type="button" className="export-excel-btn" onClick={() => (onExport ?? pupilsFilter?.exportHandler)?.()} title="יצא לאקסל" aria-label="יצא לאקסל">
-                <ExcelIcon />
-              </button>
-            </span>
+        <div className="navbar-links">
+          {token && (
+            <>
+              <NavLink to="/" className="navbar-home-desktop" onClick={close}>דף הבית</NavLink>
+              <NavLink to="/teachers" onClick={close}>צוות</NavLink>
+              {isAdmin && <NavLink to="/teacherForm" onClick={close}>הוספת איש צוות</NavLink>}
+              <NavLink to="/pupiles" onClick={close}>תלמידים</NavLink>
+              <NavLink to="/pupilForm" onClick={close}>הוספת תלמיד</NavLink>
+              {isAdmin && <NavLink to="/meetings" onClick={close}>פגישות</NavLink>}
+            </>
           )}
         </div>
-      )}
-      {/* כפתור ההתנתקות מוצג בסוף השורה, בצד השמאלי */}
-      <span className="navbar-auth">
-        {token ? (
-          <button className="danger" onClick={handleLogout}>התנתקות</button>
-        ) : (
-          <>
-            <NavLink to="/login" onClick={close}>התחברות</NavLink>
-            <NavLink to="/register" onClick={close}>הרשמה</NavLink>
-          </>
-        )}
-      </span>
+        {/* כפתור ההתנתקות מוצג רק כשהתפריט פתוח במובייל */}
+        <span className="navbar-auth">
+          {token ? (
+            <button className="danger" onClick={handleLogout}>התנתקות</button>
+          ) : (
+            <>
+              <NavLink to="/login" onClick={close}>התחברות</NavLink>
+              <NavLink to="/register" onClick={close}>הרשמה</NavLink>
+            </>
+          )}
+        </span>
+      </div>
     </nav>
   )
 }

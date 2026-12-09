@@ -132,6 +132,24 @@ body::before {
   font-weight: 700;
 }
 
+.navbar-menu-panel {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.navbar-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.navbar-tools-title {
+  display: none;
+}
+
 .navbar-links {
   display: flex;
   flex-wrap: wrap;
@@ -169,8 +187,10 @@ body::before {
 /* בדסקטופ כל האלמנטים בנאבאר מוצגים בשורה אחת */
 @media (min-width: 701px) {
   .navbar,
+  .navbar-menu-panel,
   .navbar-links,
-  .navbar-filters {
+  .navbar-filters,
+  .navbar-tools {
     flex-wrap: nowrap;
   }
 
@@ -219,81 +239,152 @@ body::before {
 }
 
 @media (max-width: 700px) {
-  /* נאבאר צר - שורת ההמבורגר, ומתחתיה שורת הסינון של טבלת התלמידים */
+  /* במובייל הנאבאר הסגור נשאר בשורה אחת כדי לפנות מקום לתוכן העמוד */
   .navbar {
-    margin: 8px 0 5px;
-    padding: 2px 8px;
+    margin: 6px 0 5px;
+    padding: 4px 8px;
   }
 
-  /* תיבת החיפוש ממלאת את הרוחב שנותר בשורת ההמבורגר */
+  .navbar-menu-panel {
+    display: none;
+    order: 2;
+    flex: 0 0 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    box-sizing: border-box;
+    margin-top: 4px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--bg);
+    box-shadow: var(--shadow);
+  }
+
+  .navbar-menu-panel.open {
+    display: flex;
+  }
+
+  .navbar-tools {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+  }
+
+  .navbar-tools-title {
+    display: block;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+
   .navbar-search {
+    width: 100%;
+    min-width: 0;
+    min-height: 42px;
+    box-sizing: border-box;
+  }
+
+  .navbar-filters {
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .navbar-filters label {
+    display: flex;
+    flex: 1 1 140px;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .navbar-filters select {
     flex: 1;
     min-width: 0;
   }
 
-  /* שורת הסינון (כיתה ויצוא לאקסל) מוצגת על רוחב מלא מתחת לשורת ההמבורגר */
-  .navbar-filters {
-    flex-basis: 100%;
+  .export-excel {
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .export-excel-btn {
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
   }
 
   .hamburger {
     display: flex;
+    flex: 0 0 40px;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
     padding: 4px;
+    border: 1px solid var(--border);
+    background: var(--surface);
   }
 
   .hamburger svg {
-    width: 18px;
-    height: 18px;
-  }
-
-  .navbar-home {
-    padding: 4px 10px;
+    width: 20px;
+    height: 20px;
   }
 
   .navbar-home {
     display: inline-block;
+    padding: 6px 10px;
   }
 
-  .navbar-home-desktop {
+  .navbar-links .navbar-home-desktop {
     display: none;
   }
 
-  /* התפריט נפתח מתחת לשורת ההמבורגר; שורת הסינון נשארת מתחתיו */
   .navbar-links {
-    display: none;
-    order: 2;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: stretch;
-    flex-basis: 100%;
-    padding-top: 8px;
-  }
-
-  .navbar-links.open {
-    display: flex;
+    gap: 6px;
+    width: 100%;
+    max-width: 480px;
+    align-self: center;
   }
 
   .navbar-links a,
-  .navbar-links button,
   .navbar-auth a,
   .navbar-auth button {
     text-align: start;
   }
 
-  /* ההתנתקות מוצגת רק כשהתפריט פתוח, מיד מתחת לקישורים */
+  .navbar-links a {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    border: 1px solid transparent;
+    font-size: 14px;
+    line-height: 1.3;
+    text-align: center;
+    white-space: normal;
+  }
+
   .navbar-auth {
-    display: none;
-    order: 3;
-    margin-inline-start: 0;
     flex-direction: column;
     align-items: stretch;
+    gap: 6px;
+    margin-inline-start: 0;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
   }
 
-  .navbar-links.open ~ .navbar-auth {
-    display: flex;
-  }
-
-  .navbar-filters {
-    order: 4;
+  .navbar-auth button {
+    min-height: 42px;
   }
 }
 
