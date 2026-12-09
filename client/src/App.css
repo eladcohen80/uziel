@@ -1041,8 +1041,11 @@ td.actions button + button {
   outline-offset: -2px;
 }
 
-.meeting-details-card {
-  max-width: 880px;
+.pupil-card.meeting-details-card {
+  width: 100%;
+  max-width: 1040px;
+  max-height: calc(100vh - 48px);
+  max-height: calc(100svh - 48px);
 }
 
 .meeting-details-card dl {
@@ -1127,7 +1130,7 @@ td.actions button + button {
     background: var(--accent-bg);
   }
 
-  .meeting-details-card {
+  .pupil-card.meeting-details-card {
     max-width: 100%;
   }
 
@@ -1164,7 +1167,7 @@ td.actions button + button {
     white-space: normal;
   }
 
-  .meeting-details-card {
+  .pupil-card.meeting-details-card {
     max-height: calc(100svh - 32px);
   }
 }

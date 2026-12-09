@@ -10,7 +10,7 @@ import type { Pupil } from '../types/Pupil'
 import { classLabel, classSortIndex } from '../utils/grades'
 import { parseParticipants } from '../utils/participants'
 
-type MeetingSortKey = 'name' | 'className' | 'date'
+type MeetingSortKey = 'name' | 'className' | 'date' | 'subject'
 
 function formatMeetingDate(date: string): string {
   return new Date(date).toLocaleDateString('he-IL')
@@ -46,6 +46,8 @@ export default function MeetingsPage() {
       comparison = new Date(a.date).getTime() - new Date(b.date).getTime()
     } else if (sortColumn === 'name') {
       comparison = (aPupil?.name ?? '').localeCompare(bPupil?.name ?? '', 'he')
+    } else if (sortColumn === 'subject') {
+      comparison = a.subject.localeCompare(b.subject, 'he')
     } else {
       comparison = classSortIndex(aPupil?.className ?? '') - classSortIndex(bPupil?.className ?? '')
         || (aPupil?.className ?? '').localeCompare(bPupil?.className ?? '', 'he')
@@ -126,7 +128,7 @@ export default function MeetingsPage() {
                 <SortableTh label="שם התלמיד" column="name" sortColumn={sortColumn} sortDir={sortDir} onSort={toggleSort} />
                 <SortableTh label="כיתה" column="className" sortColumn={sortColumn} sortDir={sortDir} onSort={toggleSort} />
                 <SortableTh label="תאריך" column="date" sortColumn={sortColumn} sortDir={sortDir} onSort={toggleSort} />
-                <th scope="col">נושא הפגישה</th>
+                <SortableTh label="נושא הפגישה" column="subject" sortColumn={sortColumn} sortDir={sortDir} onSort={toggleSort} />
                 <th scope="col">פרטים</th>
               </tr>
             </thead>
