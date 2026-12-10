@@ -14,6 +14,39 @@ body {
   background-color: var(--page-bg);
 }
 
+.consent-content {
+  background: white;
+  border-radius: var(--radius);
+  margin: 20px auto;
+  max-width: 1000px;
+  padding: 24px;
+}
+
+.consent-content label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.consent-content input, .consent-content select {
+  font: inherit;
+  padding: 8px;
+  min-width: 0;
+}
+
+.consent-content button { margin: 5px; }
+.consent-list { margin: 20px 0; }
+.consent-list ul { padding-inline-start: 20px; }
+.consent-form fieldset { border: 0; margin: 0; padding: 0; }
+.consent-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin: 14px 0; }
+.consent-statement { font-weight: 600; }
+.consent-signature { display: flex; flex-direction: column; align-items: flex-start; }
+.consent-signature canvas { width: 100%; max-width: 480px; height: 140px; border: 1px solid #555; background: white; touch-action: none; }
+.consent-preview { overflow-x: auto; margin-top: 20px; }
+.consent-document { position: relative; width: 794px; }
+.consent-document > img { display: block; width: 100%; }
+.consent-document > .consent-overlay { position: absolute; inset: 0; height: 100%; }
+
 /* שריון מקום קבוע לסרגל הגלילה - הנאבאר לא משתנה בין דפים גבוהים לנמוכים */
 html {
   scrollbar-gutter: stable;

@@ -5,8 +5,13 @@ import pupilRoutes from './routes/pupilRoutes'
 import authRoutes from './routes/authRoutes'
 import meetingRoutes from './routes/meetingRoutes'
 import cloudinaryRoutes from './routes/cloudinaryRoutes'
+import consentRoutes from './routes/consentRoutes'
+import formLinkRoutes from './routes/formLinkRoutes'
+import publicFormRoutes from './routes/publicFormRoutes'
 
 const app = express()
+app.use('/api/consent-forms', express.json({ limit: '1mb' }))
+app.use('/api/public-forms', express.json({ limit: '1mb' }))
 app.use(express.json())
 
 // CORS - הקליינט מתארח בדומיין נפרד ב-Vercel
@@ -46,6 +51,9 @@ app.use('/api/teachers', teacherRoutes)
 app.use('/api/pupils', pupilRoutes)
 app.use('/api/auth', authRoutes)
 app.use('/api/meetings', meetingRoutes)
+app.use('/api/consent-forms', consentRoutes)
+app.use('/api/form-links', formLinkRoutes)
+app.use('/api/public-forms', publicFormRoutes)
 app.use('/api', cloudinaryRoutes)
 
 // מתעלם משגיאות "כבר קיים" - קורה כשכמה serverless functions מאתחלות את מסד הנתונים במקביל ב-Vercel
@@ -79,7 +87,7 @@ async function initDbWithRetry(attempts = 3) {
 // כדי למנוע התנגשויות קטלוג כשכמה serverless functions עולים במקביל ב-Vercel
 // 2 = הרשאות אנשי צוות: עמודת role ב-teachers (user/superuser/admin)
 // 3 = טבלת meetings: פגישות של תלמידים
-const SCHEMA_VERSION = 5
+const SCHEMA_VERSION = 7
 
 async function initDb() {
     await sql`
@@ -171,6 +179,29 @@ async function initDb() {
             summary TEXT NOT NULL,
             recommendation TEXT,
             pupil_id UUID NOT NULL REFERENCES pupils(id) ON DELETE CASCADE
+        )
+    `
+    await sql`
+        CREATE TABLE IF NOT EXISTS consent_forms (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            pupil_id UUID NOT NULL REFERENCES pupils(id) ON DELETE CASCADE,
+            data JSONB NOT NULL,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+    `
+    await sql`
+        CREATE TABLE IF NOT EXISTS form_links (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            token_hash TEXT NOT NULL UNIQUE,
+            form_type TEXT NOT NULL,
+            pupil_id UUID NOT NULL REFERENCES pupils(id) ON DELETE CASCADE,
+            pupil_name TEXT NOT NULL,
+            class_name TEXT NOT NULL,
+            created_by INTEGER REFERENCES users(user_id) ON DELETE SET NULL,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            expires_at TIMESTAMPTZ NOT NULL,
+            used_at TIMESTAMPTZ,
+            revoked_at TIMESTAMPTZ
         )
     `
     // מיגרציה לטבלאות קיימות: שינוי שם העמודה summary_and_recommendations ל-summary והוספת recommendation

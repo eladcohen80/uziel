@@ -1,4 +1,4 @@
-import { Route, Routes, Outlet } from 'react-router-dom'
+import { Route, Routes, Outlet, Navigate } from 'react-router-dom'
 import Homepage from './pages/Homepage'
 import TeachersPage from './pages/TeachersPage'
 import TeacherFormPage from './pages/TeacherFormPage'
@@ -6,6 +6,8 @@ import PupilsPage from './pages/PupilsPage'
 import PupilFormPage from './pages/PupilFormPage'
 import MeetingFormPage from './pages/MeetingFormPage'
 import MeetingsPage from './pages/MeetingsPage'
+import ConsentFormsPage from './pages/ConsentFormsPage'
+import PublicFormPage from './pages/PublicFormPage'
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
@@ -21,6 +23,7 @@ function App() {
     <Route path="/register" element={<RegisterPage />} />
     <Route path="/forgot-password" element={<ForgotPasswordPage />} />
     <Route path="/reset-password" element={<ResetPasswordPage />} />
+    <Route path="/forms/fill" element={<PublicFormPage />} />
 
     {/* עמודים מוגנים - כולם ייהנו מהניתוק האוטומטי ומהגנת ה-Auth */}
     <Route
@@ -39,6 +42,8 @@ function App() {
       <Route path="/teacherForm/:id" element={<ProtectedRoute adminOnly><TeacherFormPage /></ProtectedRoute>} />
       <Route path="/pupiles" element={<ProtectedRoute><PupilsPage /></ProtectedRoute>} />
       <Route path="/meetings" element={<ProtectedRoute adminOnly><MeetingsPage /></ProtectedRoute>} />
+      <Route path="/forms" element={<ConsentFormsPage />} />
+      <Route path="/consent-forms" element={<Navigate to="/forms" replace />} />
       <Route path="/pupilForm" element={<ProtectedRoute><PupilFormPage /></ProtectedRoute>} />
       <Route path="/pupilForm/:id" element={<ProtectedRoute><PupilFormPage /></ProtectedRoute>} />
       <Route path="/meetingForm" element={<ProtectedRoute><MeetingFormPage /></ProtectedRoute>} />

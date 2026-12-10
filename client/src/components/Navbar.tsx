@@ -96,6 +96,7 @@ export default function Navbar({ searchValue, onSearchChange, searchPlaceholder 
               <NavLink to="/teachers" onClick={close}>צוות</NavLink>
               {isAdmin && <NavLink to="/teacherForm" onClick={close}>הוספת איש צוות</NavLink>}
               <NavLink to="/pupiles" onClick={close}>תלמידים</NavLink>
+              <NavLink to="/forms" onClick={close}>טפסים</NavLink>
               <NavLink to="/pupilForm" onClick={close}>הוספת תלמיד</NavLink>
               {isAdmin && <NavLink to="/meetings" onClick={close}>פגישות</NavLink>}
             </>
