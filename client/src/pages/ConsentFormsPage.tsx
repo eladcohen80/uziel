@@ -83,6 +83,8 @@ export default function ConsentFormsPage() {
   const [pupils, setPupils] = useState<Pupil[]>([])
   const [pupilId, setPupilId] = useState('')
   const [pupilSearch, setPupilSearch] = useState('')
+  const [pupilListOpen, setPupilListOpen] = useState(false)
+  const [activePupilIndex, setActivePupilIndex] = useState(-1)
   const [formType, setFormType] = useState<FormType>('psychological-intervention')
   const [summaries, setSummaries] = useState<ConsentSummary[]>([])
   const [links, setLinks] = useState<FormLink[]>([])
@@ -94,8 +96,16 @@ export default function ConsentFormsPage() {
   const [error, setError] = useState('')
   const [exportError, setExportError] = useState('')
   const formButtonRef = useRef<HTMLButtonElement | null>(null)
+  const pupilListRef = useRef<HTMLUListElement>(null)
   const search = pupilSearch.trim().toLocaleLowerCase('he')
   const visiblePupils = pupils.filter(pupil => pupil.name.toLocaleLowerCase('he').includes(search))
+  const selectedPupil = pupils.find(pupil => pupil.id === pupilId)
+
+  useEffect(() => {
+    if (pupilListOpen && activePupilIndex >= 0) {
+      pupilListRef.current?.children[activePupilIndex]?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [activePupilIndex, pupilListOpen])
 
   useEffect(() => {
     let active = true
@@ -133,10 +143,16 @@ export default function ConsentFormsPage() {
 
   function searchPupils(value: string) {
     setPupilSearch(value)
-    const selectedPupil = pupils.find(pupil => pupil.id === pupilId)
-    if (selectedPupil && !selectedPupil.name.toLocaleLowerCase('he').includes(value.trim().toLocaleLowerCase('he'))) {
-      choosePupil('')
-    }
+    setPupilListOpen(true)
+    setActivePupilIndex(-1)
+    if (pupilId) choosePupil('')
+  }
+
+  function selectPupil(pupil: Pupil) {
+    choosePupil(pupil.id)
+    setPupilSearch(pupil.name)
+    setPupilListOpen(false)
+    setActivePupilIndex(-1)
   }
 
   async function generateLink() {
@@ -246,16 +262,50 @@ export default function ConsentFormsPage() {
             {formTypes.map(type => <option key={type.id} value={type.id}>{type.name}</option>)}
           </select>
         </label>
-        <label>חיפוש תלמיד/ה לפי שם
-          <input type="search" value={pupilSearch} disabled={busy}
-            onChange={event => searchPupils(event.target.value)} placeholder="הקלידו שם תלמיד/ה" />
-        </label>
-        <label>בחירת תלמיד/ה
-          <select value={pupilId} disabled={busy} onChange={event => choosePupil(event.target.value)}>
-            <option value="">{visiblePupils.length ? 'יש לבחור תלמיד/ה' : 'לא נמצאו תלמידים'}</option>
-            {visiblePupils.map(pupil => <option key={pupil.id} value={pupil.id}>{pupil.name} – {pupil.className}</option>)}
-          </select>
-        </label>
+        <div className="pupil-search" onBlur={event => {
+          if (!event.currentTarget.contains(event.relatedTarget)) {
+            setPupilListOpen(false)
+            setActivePupilIndex(-1)
+          }
+        }}>
+          <label htmlFor="pupil-search">בחירת תלמיד/ה</label>
+          <input id="pupil-search" type="search" role="combobox" autoComplete="off"
+            aria-autocomplete="list" aria-expanded={pupilListOpen} aria-controls={pupilListOpen ? 'pupil-options' : undefined}
+            aria-activedescendant={pupilListOpen && activePupilIndex >= 0 ? `pupil-option-${visiblePupils[activePupilIndex]?.id}` : undefined}
+            value={pupilSearch} disabled={busy} placeholder="הקלידו שם תלמיד/ה"
+            onFocus={() => setPupilListOpen(true)}
+            onClick={() => setPupilListOpen(true)}
+            onChange={event => searchPupils(event.target.value)}
+            onKeyDown={event => {
+              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault()
+                setPupilListOpen(true)
+                if (visiblePupils.length) {
+                  setActivePupilIndex(index => event.key === 'ArrowDown'
+                    ? Math.min(index + 1, visiblePupils.length - 1)
+                    : index <= 0 ? visiblePupils.length - 1 : index - 1)
+                }
+              } else if (event.key === 'Enter' && pupilListOpen && activePupilIndex >= 0) {
+                event.preventDefault()
+                selectPupil(visiblePupils[activePupilIndex])
+              } else if (event.key === 'Escape' && pupilListOpen) {
+                event.preventDefault()
+                setPupilListOpen(false)
+                setActivePupilIndex(-1)
+              }
+            }} />
+          {selectedPupil && <p className="pupil-selected" role="status">נבחר/ה: {selectedPupil.name} – {selectedPupil.className}</p>}
+          {pupilListOpen && <div className="pupil-options">
+            <ul id="pupil-options" role="listbox" ref={pupilListRef} aria-label="תלמידים מתאימים">
+              {visiblePupils.map((pupil, index) => <li key={pupil.id} role="presentation">
+                <button id={`pupil-option-${pupil.id}`} role="option" aria-selected={index === activePupilIndex}
+                  type="button" tabIndex={-1} onMouseDown={event => event.preventDefault()}
+                  onClick={() => selectPupil(pupil)}>{pupil.name} – {pupil.className}</button>
+              </li>)}
+            </ul>
+            {visiblePupils.length === 0 && <p role="status">לא נמצאו תלמידים</p>}
+          </div>}
+        </div>
         {error && <p className="form-error" role="alert">{error}</p>}
         {notice && <p role="status">{notice}</p>}
         {pupilId && <>

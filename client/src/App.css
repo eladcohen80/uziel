@@ -35,6 +35,14 @@ body {
 }
 
 .consent-content button { margin: 5px; }
+.pupil-search { position: relative; }
+.pupil-search input { box-sizing: border-box; width: 100%; }
+.pupil-selected { margin: 4px 0; }
+.pupil-options { position: absolute; z-index: 2; inset-inline: 0; background: white; border: 1px solid #777; box-shadow: 0 4px 8px #0002; }
+.pupil-options ul { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow-y: auto; }
+.consent-content .pupil-options button { display: block; width: 100%; margin: 0; padding: 9px; border-radius: 0; background: white; color: #222; text-align: start; }
+.consent-content .pupil-options button:hover, .consent-content .pupil-options button[aria-selected="true"] { background: #e6eee6; }
+.pupil-options p { margin: 0; padding: 9px; }
 .consent-list { margin: 20px 0; }
 .consent-list ul { padding-inline-start: 20px; }
 .consent-form fieldset { border: 0; margin: 0; padding: 0; }
