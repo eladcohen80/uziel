@@ -57,12 +57,16 @@ export type FamilyMember = Record<typeof familyFields[number]['key'], string>
 export type ReferralData = Record<typeof personalFields[number]['key'] | typeof questionFields[number]['key'] |
   'pupilName' | 'className' | 'familyStatus' | 'motherSignature' | 'fatherSignature', string> & { family: FamilyMember[] }
 
+export function newFamilyMember(): FamilyMember {
+  return { name: '', birthYear: '', gender: '', education: '', identity: '', employment: '', notes: '' }
+}
+
 export function newReferralData(pupilName: string, className: string): ReferralData {
   const empty = Object.fromEntries([...personalFields, ...questionFields].map(field => [field.key, '']))
   const [firstName = '', ...lastName] = pupilName.trim().split(/\s+/)
   return {
     ...empty, pupilName, className, firstName, lastName: lastName.join(' '),
     familyStatus: '', motherSignature: '', fatherSignature: '',
-    family: Array.from({ length: 10 }, () => Object.fromEntries(familyFields.map(field => [field.key, ''])) as FamilyMember)
+    family: Array.from({ length: 10 }, newFamilyMember)
   } as ReferralData
 }

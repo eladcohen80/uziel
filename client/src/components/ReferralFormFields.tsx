@@ -1,15 +1,27 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import SignaturePad from './SignaturePad'
-import { familyFields, personalFields, questionFields, type FamilyMember, type ReferralData } from '../utils/referralFields'
+import { familyFields, newFamilyMember, personalFields, questionFields, type FamilyMember, type ReferralData } from '../utils/referralFields'
 
 export default function ReferralFormFields({ data, onChange }: { data: ReferralData; onChange: (data: ReferralData) => void }) {
   const [padVersion, setPadVersion] = useState(0)
+  const [siblingCount, setSiblingCount] = useState(() => data.family.slice(2).reduce(
+    (count, member, index) => familyFields.some(field => member[field.key].trim()) ? index + 1 : count, 0
+  ))
+  const siblingNameRefs = useRef<(HTMLInputElement | null)[]>([])
   function change(patch: Partial<ReferralData>) {
     if (data.motherSignature || data.fatherSignature) setPadVersion(version => version + 1)
     onChange({ ...data, ...patch, motherSignature: '', fatherSignature: '' })
   }
   function changeFamily(index: number, key: keyof FamilyMember, value: string) {
     change({ family: data.family.map((member, i) => i === index ? { ...member, [key]: value } : member) })
+  }
+  function removeSibling(index: number) {
+    change({ family: [...data.family.filter((_, i) => i !== index), newFamilyMember()] })
+    setSiblingCount(count => count - 1)
+  }
+  function addSibling() {
+    setSiblingCount(count => count + 1)
+    requestAnimationFrame(() => siblingNameRefs.current[siblingCount]?.focus())
   }
   return <>
     <p>יש למלא את הפרטים לפני החתימה. שינוי פרטים לאחר חתימה ינקה את החתימות.</p>
@@ -23,12 +35,19 @@ export default function ReferralFormFields({ data, onChange }: { data: ReferralD
         onChange={event => change({ [field.key]: event.target.value })} />
     </label>)}</div>
     <h2>רקע משפחתי</h2>
-    {data.family.map((member, index) => <fieldset className="referral-family" key={index}>
+    {data.family.slice(0, 2 + siblingCount).map((member, index) => <fieldset className="referral-family" key={index}>
       <legend>{index === 0 ? 'אב' : index === 1 ? 'אם' : `אח/ות ${index - 1}`}</legend>
       <div className="consent-fields">{familyFields.map(field => <label key={field.key}>{field.label}
-        <input value={member[field.key]} maxLength={250} onChange={event => changeFamily(index, field.key, event.target.value)} />
+        <input value={member[field.key]} maxLength={250}
+          ref={index >= 2 && field.key === 'name' ? input => { siblingNameRefs.current[index - 2] = input } : undefined}
+          onChange={event => changeFamily(index, field.key, event.target.value)} />
       </label>)}</div>
+      {index >= 2 && <button type="button" onClick={() => removeSibling(index)}>הסרת אח/ות {index - 1}</button>}
     </fieldset>)}
+    <button type="button" disabled={siblingCount >= 8} onClick={addSibling}>
+      הוספת אח/ות
+    </button>
+    <p>אפשר להוסיף עד שמונה אחים ואחיות.</p>
     <label>מצב משפחתי
       <select required value={data.familyStatus} onChange={event => change({ familyStatus: event.target.value })}>
         <option value="">יש לבחור</option>
@@ -36,7 +55,8 @@ export default function ReferralFormFields({ data, onChange }: { data: ReferralD
       </select>
     </label>
     <h2>שאלון ההפניה</h2>
-    {questionFields.map(field => <label className="referral-question" key={field.key}>{field.label}
+    {questionFields.filter(field => data.familyStatus === 'גרושים' || (field.key !== 'custody' && field.key !== 'visitation'))
+      .map(field => <label className="referral-question" key={field.key}>{field.label}
       <textarea rows={3} maxLength={2500} value={data[field.key]}
         onChange={event => change({ [field.key]: event.target.value })} />
     </label>)}

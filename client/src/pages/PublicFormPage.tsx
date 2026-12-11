@@ -58,9 +58,15 @@ export default function PublicFormPage() {
     setBusy(true)
     setError('')
     try {
-      if (form.formType === 'psychological-intervention') await renderConsentOverlay(form.data)
-      else await renderReferralOverlays(form.data)
-      await submitPublicForm(token, form.formType, form.data)
+      if (form.formType === 'psychological-intervention') {
+        await renderConsentOverlay(form.data)
+        await submitPublicForm(token, form.formType, form.data)
+      } else {
+        const submission = form.data.familyStatus === 'גרושים'
+          ? form.data : { ...form.data, custody: '', visitation: '' }
+        await renderReferralOverlays(submission)
+        await submitPublicForm(token, form.formType, submission)
+      }
       setSent(true)
       setForm(null)
       window.history.replaceState(window.history.state, '', window.location.pathname)
