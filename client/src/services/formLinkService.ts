@@ -1,8 +1,12 @@
 import { authFetch } from './api'
 import { API_BASE } from './config'
 import type { ConsentData } from '../types/ConsentForm'
+import type { ReferralData } from '../utils/referralFields'
 
-export const formTypes = [{ id: 'psychological-intervention', name: 'בקשה להתערבות פסיכולוג/ית' }] as const
+export const formTypes = [
+  { id: 'psychological-intervention', name: 'בקשה להתערבות פסיכולוג/ית' },
+  { id: 'therapy-referral', name: 'שאלון הפניה לטיפול פסיכולוגי והדרכת הורים' }
+] as const
 export type FormType = typeof formTypes[number]['id']
 export type FormLink = {
   id: string
@@ -71,7 +75,7 @@ export async function openPublicForm(token: string): Promise<{ form_type: FormTy
   return response.json()
 }
 
-export async function submitPublicForm(token: string, data: ConsentData): Promise<void> {
-  const response = await publicRequest('submit', { token, data })
+export async function submitPublicForm(token: string, formType: FormType, data: ConsentData | ReferralData): Promise<void> {
+  const response = await publicRequest('submit', { token, form_type: formType, data })
   if (!response.ok) throw new Error(await errorMessage(response, 'שגיאה בשליחת הטופס'))
 }

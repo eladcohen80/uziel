@@ -8,6 +8,12 @@ import type { Pupil } from '../types/Pupil'
 import type { ConsentData, ConsentForm, ConsentSummary } from '../types/ConsentForm'
 import templateImage from '../assets/consent-template.png'
 import { exportConsentPdf, renderConsentOverlay } from '../utils/consentPdf'
+import { exportReferralPdf, renderReferralOverlays } from '../utils/referralPdf'
+import { personalFields, questionFields, familyFields, type ReferralData } from '../utils/referralFields'
+import referralPage1 from '../assets/therapy-referral-page-1.png'
+import referralPage2 from '../assets/therapy-referral-page-2.png'
+import referralPage3 from '../assets/therapy-referral-page-3.png'
+import referralPage4 from '../assets/therapy-referral-page-4.png'
 
 function ConsentDocument({ data }: { data: ConsentData }) {
   const [overlay, setOverlay] = useState('')
@@ -42,6 +48,41 @@ function ConsentDocument({ data }: { data: ConsentData }) {
   )
 }
 
+function ReferralDocument({ data }: { data: ReferralData }) {
+  const [overlays, setOverlays] = useState<string[]>([])
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let active = true
+    renderReferralOverlays(data).then(canvases => {
+      if (active) setOverlays(canvases.map(canvas => canvas.toDataURL('image/png')))
+    }).catch(err => {
+      if (active) setError(err instanceof Error ? err.message : 'שגיאה בהצגת הטופס')
+    })
+    return () => { active = false }
+  }, [data])
+  return <div className="consent-preview">
+    {error && <p className="form-error" role="alert">{error}</p>}
+    {[referralPage1, referralPage2, referralPage3, referralPage4].map((image, index) =>
+      <div className="consent-document" key={image}>
+        <img src={image} alt={`תצוגה מקדימה של שאלון ההפניה, עמוד ${index + 1}`} />
+        {overlays[index] && <img className="consent-overlay" src={overlays[index]} alt="" />}
+      </div>)}
+    <details><summary>פרטי השאלון בטקסט</summary>
+      <dl>
+        <div><dt>תלמיד/ה</dt><dd>{data.pupilName} — {data.className}</dd></div>
+        {[...personalFields, ...questionFields].map(field => <div key={field.key}><dt>{field.label}</dt><dd>{data[field.key]}</dd></div>)}
+        <div><dt>מצב משפחתי</dt><dd>{data.familyStatus}</dd></div>
+        {data.family.map((member, index) => <div key={index}>
+          <dt>{index === 0 ? 'אב' : index === 1 ? 'אם' : `אח/ות ${index - 1}`}</dt>
+          <dd>{familyFields.map(field => `${field.label}: ${member[field.key] || '—'}`).join(' | ')}</dd>
+        </div>)}
+        <div><dt>חתימת האם</dt><dd>{data.motherSignature ? 'נחתם' : 'לא נחתם'}</dd></div>
+        <div><dt>חתימת האב</dt><dd>{data.fatherSignature ? 'נחתם' : 'לא נחתם'}</dd></div>
+      </dl>
+    </details>
+  </div>
+}
+
 function ConsentDialog({ selected, busy, error, onClose, onExport }: {
   selected: ConsentForm
   busy: boolean
@@ -74,7 +115,9 @@ function ConsentDialog({ selected, busy, error, onClose, onExport }: {
       <p>טופס חתום אינו ניתן לעריכה. לתיקון יש ליצור קישור חדש ולחתום מחדש.</p>
       {error && <p className="form-error" role="alert">{error}</p>}
       <button type="button" disabled={busy} onClick={onExport}>ייצוא ל-PDF</button>
-      <ConsentDocument key={selected.id} data={selected.data} />
+      {selected.form_type === 'psychological-intervention'
+        ? <ConsentDocument key={selected.id} data={selected.data} />
+        : <ReferralDocument key={selected.id} data={selected.data} />}
     </dialog>
   )
 }
@@ -241,7 +284,8 @@ export default function ConsentFormsPage() {
     setBusy(true)
     setExportError('')
     try {
-      await exportConsentPdf(selected.data)
+      if (selected.form_type === 'psychological-intervention') await exportConsentPdf(selected.data)
+      else await exportReferralPdf(selected.data)
     } catch (err) {
       setExportError(err instanceof Error ? err.message : 'שגיאה ביצירת קובץ ה-PDF')
     } finally {
@@ -257,7 +301,11 @@ export default function ConsentFormsPage() {
         <label>בחירת טופס
           <select value={formType} disabled={busy} onChange={event => {
             const type = formTypes.find(item => item.id === event.target.value)
-            if (type) setFormType(type.id)
+            if (type) {
+              setFormType(type.id)
+              setGeneratedLink('')
+              setNotice('')
+            }
           }}>
             {formTypes.map(type => <option key={type.id} value={type.id}>{type.name}</option>)}
           </select>
@@ -323,7 +371,7 @@ export default function ConsentFormsPage() {
               <p>הקישור מוצג רק כעת; לאחר סגירת הדף ניתן ליצור קישור חדש.</p>
             </div>}
             <h3>קישורים שנוצרו</h3>
-            {loading ? <p>טוען קישורים...</p> : links.length === 0 ? <p>לא נוצרו קישורים לתלמיד/ה.</p> :
+            {loading ? <p>טוען קישורים...</p> : !links.some(link => link.form_type === formType) ? <p>לא נוצרו קישורים לתלמיד/ה.</p> :
               <ul>{links.filter(link => link.form_type === formType).map(link => {
                 const status = { used: 'נשלח', revoked: 'בוטל', expired: 'פג תוקף', pending: 'ממתין לשליחה' }[link.status]
                 return <li key={link.id}>
@@ -335,8 +383,8 @@ export default function ConsentFormsPage() {
           <div className="consent-list">
             <h2>טפסים שהתקבלו</h2>
             <button type="button" disabled={busy || loading} onClick={refresh}>רענון</button>
-            {loading ? <p>טוען טפסים...</p> : summaries.length === 0 ? <p>אין טפסים שמורים לתלמיד/ה.</p> :
-              <ul>{summaries.map(item => <li key={item.id}>
+            {loading ? <p>טוען טפסים...</p> : !summaries.some(item => item.form_type === formType) ? <p>אין טפסים שמורים לתלמיד/ה.</p> :
+              <ul>{summaries.filter(item => item.form_type === formType).map(item => <li key={item.id}>
                 <button type="button" disabled={busy} onClick={event => openForm(item.id, event.currentTarget)}>הצגת טופס מתאריך {item.date} (נשמר {new Date(item.created_at).toLocaleString('he-IL')})</button>
               </li>)}</ul>}
           </div>

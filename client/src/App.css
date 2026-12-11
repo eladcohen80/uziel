@@ -47,6 +47,9 @@ body {
 .consent-list ul { padding-inline-start: 20px; }
 .consent-form fieldset { border: 0; margin: 0; padding: 0; }
 .consent-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin: 14px 0; }
+.consent-form .referral-family { border: 1px solid #999; padding: 10px; margin: 12px 0; }
+.referral-question { margin: 12px 0; }
+.referral-question textarea { font: inherit; padding: 8px; resize: vertical; }
 .consent-statement { font-weight: 600; }
 .consent-signature { display: flex; flex-direction: column; align-items: flex-start; }
 .consent-signature canvas { width: 100%; max-width: 480px; height: 140px; border: 1px solid #555; background: white; touch-action: none; }

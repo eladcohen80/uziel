@@ -3,8 +3,10 @@ import { Request, Response } from 'express'
 import sql from '../db'
 import { AuthRequest } from '../middleware/authMiddleware'
 import { consentFields, validConsentData } from './consentController'
+import { cleanReferralData, validReferralData } from './referralValidation'
 
 const formType = 'psychological-intervention'
+const referralType = 'therapy-referral'
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/
 
@@ -25,14 +27,14 @@ export async function createFormLink(req: AuthRequest, res: Response) {
     const cls = allowedClass(req)
     if (cls === undefined) return res.status(403).json({ error: 'המשתמש אינו משויך לכיתה' })
     const { pupil_id, form_type } = req.body ?? {}
-    if (typeof pupil_id !== 'string' || !uuid.test(pupil_id) || form_type !== formType) {
+    if (typeof pupil_id !== 'string' || !uuid.test(pupil_id) || ![formType, referralType].includes(form_type)) {
         return res.status(400).json({ error: 'יש לבחור תלמיד וטופס תקינים' })
     }
     const token = randomBytes(32).toString('base64url')
     try {
         const rows = await sql`INSERT INTO form_links
             (token_hash, form_type, pupil_id, pupil_name, class_name, created_by, expires_at)
-            SELECT ${tokenHash(token)}, ${formType}, id, name, class_name, ${req.user!.user_id}, now() + interval '7 days'
+            SELECT ${tokenHash(token)}, ${form_type}, id, name, class_name, ${req.user!.user_id}, now() + interval '7 days'
             FROM pupils_view
             WHERE id = ${pupil_id} AND (${cls}::text IS NULL OR class_name = ${cls}::text)
             RETURNING id, form_type, pupil_id, created_at, expires_at, used_at, revoked_at, 'pending' AS status`
@@ -90,7 +92,7 @@ export async function openPublicForm(req: Request, res: Response) {
     if (typeof token !== 'string' || !tokenPattern.test(token)) return invalidLink(res)
     try {
         const rows = await sql`SELECT form_type, pupil_name, class_name FROM form_links
-            WHERE token_hash = ${tokenHash(token)} AND form_type = ${formType}
+            WHERE token_hash = ${tokenHash(token)} AND form_type IN ('psychological-intervention', 'therapy-referral')
             AND used_at IS NULL AND revoked_at IS NULL AND expires_at > now()`
         if (!rows.length) return invalidLink(res)
         return res.json(rows[0])
@@ -101,21 +103,27 @@ export async function openPublicForm(req: Request, res: Response) {
 }
 
 export async function submitPublicForm(req: Request, res: Response) {
-    const { token, data } = req.body ?? {}
+    const { token, data, form_type: requestedType = formType } = req.body ?? {}
     if (typeof token !== 'string' || !tokenPattern.test(token)) return invalidLink(res)
-    if (!validConsentData(data)) return res.status(400).json({ error: 'יש למלא את פרטי הטופס ולחתום בשם הורה אחד לפחות' })
-    const clean = Object.fromEntries(consentFields.map(key => [key, data[key]]))
+    let clean: object
+    if (requestedType === formType && validConsentData(data)) {
+        clean = Object.fromEntries(consentFields.map(key => [key, data[key]]))
+    } else if (requestedType === referralType && validReferralData(data)) {
+        clean = cleanReferralData(data)
+    } else {
+        return res.status(400).json({ error: 'יש למלא פרטים תקינים ולצרף חתימות כנדרש בטופס' })
+    }
     try {
         // The link is consumed and the answer inserted in one statement, including under concurrent submissions.
         const rows = await sql`WITH consumed AS (
             UPDATE form_links SET used_at = now()
-            WHERE token_hash = ${tokenHash(token)} AND form_type = ${formType}
+            WHERE token_hash = ${tokenHash(token)} AND form_type = ${requestedType}
                 AND used_at IS NULL AND revoked_at IS NULL AND expires_at > now()
                 AND pupil_name = ${data.pupilName} AND class_name = ${data.className}
             RETURNING pupil_id
         )
-        INSERT INTO consent_forms (pupil_id, data)
-        SELECT pupil_id, ${JSON.stringify(clean)}::jsonb FROM consumed
+        INSERT INTO consent_forms (pupil_id, data, form_type)
+        SELECT pupil_id, ${JSON.stringify(clean)}::jsonb, ${requestedType} FROM consumed
         RETURNING id`
         if (!rows.length) return invalidLink(res)
         return res.status(201).json({ message: 'הטופס נשלח בהצלחה' })

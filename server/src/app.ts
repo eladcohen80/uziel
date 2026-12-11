@@ -87,7 +87,7 @@ async function initDbWithRetry(attempts = 3) {
 // כדי למנוע התנגשויות קטלוג כשכמה serverless functions עולים במקביל ב-Vercel
 // 2 = הרשאות אנשי צוות: עמודת role ב-teachers (user/superuser/admin)
 // 3 = טבלת meetings: פגישות של תלמידים
-const SCHEMA_VERSION = 7
+const SCHEMA_VERSION = 8
 
 async function initDb() {
     await sql`
@@ -204,6 +204,7 @@ async function initDb() {
             revoked_at TIMESTAMPTZ
         )
     `
+    await sql`ALTER TABLE consent_forms ADD COLUMN IF NOT EXISTS form_type TEXT NOT NULL DEFAULT 'psychological-intervention'`
     // מיגרציה לטבלאות קיימות: שינוי שם העמודה summary_and_recommendations ל-summary והוספת recommendation
     await sql`
         DO $$

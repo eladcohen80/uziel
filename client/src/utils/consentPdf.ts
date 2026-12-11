@@ -52,6 +52,33 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   })
 }
 
+export async function drawSignature(context: CanvasRenderingContext2D, signature: string, x: number, y: number, width: number, height: number) {
+  if (!signature) return
+  const image = await loadImage(signature)
+  const source = document.createElement('canvas')
+  source.width = image.naturalWidth
+  source.height = image.naturalHeight
+  const sourceContext = source.getContext('2d')
+  if (!sourceContext) throw new Error('לא ניתן להציג את החתימה')
+  sourceContext.drawImage(image, 0, 0)
+  const pixels = sourceContext.getImageData(0, 0, source.width, source.height).data
+  let left = source.width, top = source.height, right = -1, bottom = -1
+  for (let row = 0; row < source.height; row++) {
+    for (let col = 0; col < source.width; col++) {
+      if (pixels[(row * source.width + col) * 4 + 3] === 0) continue
+      left = Math.min(left, col)
+      right = Math.max(right, col)
+      top = Math.min(top, row)
+      bottom = Math.max(bottom, row)
+    }
+  }
+  if (right < left || bottom < top) throw new Error('החתימה ריקה')
+  const w = right - left + 1
+  const h = bottom - top + 1
+  const scale = Math.min(width / w, height / h)
+  context.drawImage(source, left, top, w, h, x + (width - w * scale) / 2, y + height - h * scale, w * scale, h * scale)
+}
+
 export async function renderConsentOverlay(data: ConsentData): Promise<HTMLCanvasElement> {
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(width * resolution)
@@ -90,30 +117,7 @@ export async function renderConsentOverlay(data: ConsentData): Promise<HTMLCanva
   context.stroke()
 
   for (const [signature, y] of [[data.motherSignature, 443], [data.fatherSignature, 464]] as const) {
-    if (!signature) continue
-    const image = await loadImage(signature)
-    const source = document.createElement('canvas')
-    source.width = image.naturalWidth
-    source.height = image.naturalHeight
-    const sourceContext = source.getContext('2d')
-    if (!sourceContext) throw new Error('לא ניתן להציג את החתימה')
-    sourceContext.drawImage(image, 0, 0)
-    const pixels = sourceContext.getImageData(0, 0, source.width, source.height).data
-    let left = source.width, top = source.height, right = -1, bottom = -1
-    for (let row = 0; row < source.height; row++) {
-      for (let col = 0; col < source.width; col++) {
-        if (pixels[(row * source.width + col) * 4 + 3] === 0) continue
-        left = Math.min(left, col)
-        right = Math.max(right, col)
-        top = Math.min(top, row)
-        bottom = Math.max(bottom, row)
-      }
-    }
-    if (right < left || bottom < top) throw new Error('החתימה ריקה')
-    const w = right - left + 1
-    const h = bottom - top + 1
-    const scale = Math.min(112 / w, 18 / h)
-    context.drawImage(source, left, top, w, h, 117 + (112 - w * scale) / 2, y + 19 - h * scale, w * scale, h * scale)
+    await drawSignature(context, signature, 117, y + 1, 112, 18)
   }
   return canvas
 }

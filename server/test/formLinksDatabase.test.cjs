@@ -16,6 +16,7 @@ require.cache[dbPath] = {
 const { createFormLink, getPupilFormLinks, revokeFormLink, openPublicForm, submitPublicForm } = require('../dist/controllers/formLinkController.js')
 const { getPupils } = require('../dist/controllers/pupilController.js')
 const { getConsent } = require('../dist/controllers/consentController.js')
+const { referralFields, familyFields, validReferralData } = require('../dist/controllers/referralValidation.js')
 const pupilId = '11111111-1111-4111-8111-111111111111'
 const otherPupilId = '22222222-2222-4222-8222-222222222222'
 const staff = { user_id: 1, role: 'user', grade: 'א1' }
@@ -41,9 +42,20 @@ function consent() {
   }
 }
 
-async function create() {
+function referral() {
+  const data = Object.fromEntries(referralFields.map(key => [key, '']))
+  return {
+    ...data, date: '2026-01-01', pupilName: 'תלמיד בדיקה', className: 'א1',
+    firstName: 'תלמיד', lastName: 'בדיקה', identityNumber: '123456789',
+    birthDate: '2019-01-01', school: 'בית ספר', familyStatus: 'נשואים',
+    motherSignature: consent().motherSignature,
+    family: Array.from({ length: 10 }, () => Object.fromEntries(familyFields.map(key => [key, ''])))
+  }
+}
+
+async function create(formType = 'psychological-intervention') {
   const res = response()
-  await createFormLink({ user: staff, body: { pupil_id: pupilId, form_type: 'psychological-intervention' } }, res)
+  await createFormLink({ user: staff, body: { pupil_id: pupilId, form_type: formType } }, res)
   assert.equal(res.statusCode, 201)
   return res.body
 }
@@ -60,11 +72,56 @@ before(async () => {
     );
     CREATE TABLE consent_forms (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(), pupil_id UUID NOT NULL REFERENCES pupils_view(id),
-      data JSONB NOT NULL CHECK (data->>'school' <> 'FAIL'), created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      data JSONB NOT NULL CHECK (data->>'school' <> 'FAIL'), created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      form_type TEXT NOT NULL DEFAULT 'psychological-intervention'
     );
     INSERT INTO pupils_view VALUES ('${pupilId}', 'תלמיד בדיקה', 'א1');
     INSERT INTO pupils_view VALUES ('${otherPupilId}', 'תלמיד אחר', 'ב1');
   `)
+})
+
+test('referral links save the correct type, enforce signatures and cannot be submitted as another form', async () => {
+  const type = 'therapy-referral'
+  const link = await create(type)
+  const opened = response()
+  await openPublicForm({ body: { token: link.token } }, opened)
+  assert.equal(opened.body.form_type, type)
+  const wrongType = response()
+  await submitPublicForm({ body: { token: link.token, data: consent() } }, wrongType)
+  assert.equal(wrongType.statusCode, 410)
+  const incomplete = response()
+  await submitPublicForm({ body: { token: link.token, form_type: type, data: { ...referral(), familyStatus: 'גרושים' } } }, incomplete)
+  assert.equal(incomplete.statusCode, 400)
+  const answer = referral()
+  answer.familyStatus = 'גרושים'
+  answer.fatherSignature = consent().motherSignature
+  answer.family[2].name = 'אח'
+  answer.family[2].unexpected = 'ignored'
+  answer.difficulty = 'תיאור הקושי'
+  const sent = response()
+  await submitPublicForm({ body: { token: link.token, form_type: type, data: answer } }, sent)
+  assert.equal(sent.statusCode, 201)
+  const stored = await db.query('SELECT id, pupil_id, form_type, data FROM consent_forms WHERE form_type = $1', [type])
+  assert.equal(stored.rows.length, 1)
+  assert.equal(stored.rows[0].pupil_id, pupilId)
+  assert.equal(stored.rows[0].data.difficulty, 'תיאור הקושי')
+  assert.equal(stored.rows[0].data.family[2].name, 'אח')
+  assert.equal(stored.rows[0].data.family[2].unexpected, undefined)
+  const forbidden = response()
+  await getConsent({ user: { ...staff, grade: 'ב1' }, params: { id: stored.rows[0].id } }, forbidden)
+  assert.equal(forbidden.statusCode, 404)
+  const replay = response()
+  await submitPublicForm({ body: { token: link.token, form_type: type, data: answer } }, replay)
+  assert.equal(replay.statusCode, 410)
+})
+
+test('referral validation rejects invalid family data and missing signatures', () => {
+  const data = referral()
+  assert.equal(validReferralData(data), true)
+  assert.equal(validReferralData({ ...data, family: data.family.slice(1) }), false)
+  assert.equal(validReferralData({ ...data, motherSignature: '' }), false)
+  assert.equal(validReferralData({ ...data, motherSignature: 'data:image/png;base64,AAAA' }), false)
+  assert.equal(validReferralData({ ...data, birthDate: '2026-02-30' }), false)
 })
 after(async () => { await db.close() })
 
@@ -77,7 +134,7 @@ test('real PostgreSQL statement consumes one link exactly once and persists the 
     submitPublicForm({ body: { token: link.token, data: consent() } }, b)
   ])
   assert.deepEqual([a.statusCode, b.statusCode].sort(), [201, 410])
-  const rows = await db.query('SELECT pupil_id, data FROM consent_forms')
+  const rows = await db.query("SELECT pupil_id, data FROM consent_forms WHERE form_type = 'psychological-intervention'")
   assert.equal(rows.rows.length, 1)
   assert.equal(rows.rows[0].pupil_id, pupilId)
   assert.equal(rows.rows[0].data.pupilName, 'תלמיד בדיקה')

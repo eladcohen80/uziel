@@ -1,0 +1,52 @@
+import { useState } from 'react'
+import SignaturePad from './SignaturePad'
+import { familyFields, personalFields, questionFields, type FamilyMember, type ReferralData } from '../utils/referralFields'
+
+export default function ReferralFormFields({ data, onChange }: { data: ReferralData; onChange: (data: ReferralData) => void }) {
+  const [padVersion, setPadVersion] = useState(0)
+  function change(patch: Partial<ReferralData>) {
+    if (data.motherSignature || data.fatherSignature) setPadVersion(version => version + 1)
+    onChange({ ...data, ...patch, motherSignature: '', fatherSignature: '' })
+  }
+  function changeFamily(index: number, key: keyof FamilyMember, value: string) {
+    change({ family: data.family.map((member, i) => i === index ? { ...member, [key]: value } : member) })
+  }
+  return <>
+    <p>יש למלא את הפרטים לפני החתימה. שינוי פרטים לאחר חתימה ינקה את החתימות.</p>
+    <p>התלמיד/ה שנבחר/ה: {data.pupilName} — כיתה {data.className}</p>
+    <p>יש לוודא שהשם הפרטי ושם המשפחה חולקו נכון ולתקנם במידת הצורך.</p>
+    <h2>פרטים אישיים</h2>
+    <div className="consent-fields">{personalFields.map(field => <label key={field.key}>
+      {field.label}
+      <input type={'type' in field ? field.type : 'text'} value={data[field.key]}
+        required={'required' in field && field.required} maxLength={'type' in field && field.type === 'date' ? undefined : 250}
+        onChange={event => change({ [field.key]: event.target.value })} />
+    </label>)}</div>
+    <h2>רקע משפחתי</h2>
+    {data.family.map((member, index) => <fieldset className="referral-family" key={index}>
+      <legend>{index === 0 ? 'אב' : index === 1 ? 'אם' : `אח/ות ${index - 1}`}</legend>
+      <div className="consent-fields">{familyFields.map(field => <label key={field.key}>{field.label}
+        <input value={member[field.key]} maxLength={250} onChange={event => changeFamily(index, field.key, event.target.value)} />
+      </label>)}</div>
+    </fieldset>)}
+    <label>מצב משפחתי
+      <select required value={data.familyStatus} onChange={event => change({ familyStatus: event.target.value })}>
+        <option value="">יש לבחור</option>
+        {['נשואים', 'גרושים', 'פרודים', 'אחר'].map(status => <option key={status}>{status}</option>)}
+      </select>
+    </label>
+    <h2>שאלון ההפניה</h2>
+    {questionFields.map(field => <label className="referral-question" key={field.key}>{field.label}
+      <textarea rows={3} maxLength={2500} value={data[field.key]}
+        onChange={event => change({ [field.key]: event.target.value })} />
+    </label>)}
+    <h2>לתשומת לבכם</h2>
+    <p>הקבלה לטיפול מותנית בהתאמת ההפניה ובזמינות המטפלים; ייתכן זמן המתנה. הטיפול והדרכת ההורים מחייבים הגעה סדירה ובזמן של שני ההורים, לפחות פעם בחודש. אי הגעה סדירה עלולה לגרום להפסקת הטיפול.</p>
+    <p>יש להעביר בנפרד אבחונים או סיכומי טיפול רלוונטיים; לא ניתן לצרף קבצים בטופס זה.</p>
+    <p>נדרשת חתימת הורה אחד לפחות. להורים גרושים חובה חתימת שני ההורים. חתימה על המסך אינה מאמתת את זהות החותם.</p>
+    <div className="consent-fields" key={padVersion}>
+      <SignaturePad label="חתימת האם" signed={!!data.motherSignature} onChange={value => onChange({ ...data, motherSignature: value })} />
+      <SignaturePad label="חתימת האב" signed={!!data.fatherSignature} onChange={value => onChange({ ...data, fatherSignature: value })} />
+    </div>
+  </>
+}

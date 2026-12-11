@@ -34,9 +34,10 @@ require.cache[dbPath] = {
       return [{ form_type: link.form_type, pupil_name: link.pupil_name, class_name: link.class_name }]
     }
     if (text.includes('WITH consumed AS')) {
-      const [hash, , name, className, json] = values
+      const [hash, formType, name, className, json] = values
       if (!link || link.token_hash !== hash || link.used_at || link.revoked_at ||
-          Date.parse(link.expires_at) <= Date.now() || name !== link.pupil_name || className !== link.class_name) return []
+          Date.parse(link.expires_at) <= Date.now() || formType !== link.form_type ||
+          name !== link.pupil_name || className !== link.class_name) return []
       link.used_at = new Date().toISOString()
       answers.push({ pupil_id: link.pupil_id, data: JSON.parse(json) })
       return [{ id: '33333333-3333-4333-8333-333333333333' }]
