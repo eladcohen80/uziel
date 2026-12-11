@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Navbar from '../components/Navbar'
 import { consentFields } from '../utils/consentFields'
 import { getPupils } from '../services/pupilService'
@@ -42,9 +42,47 @@ function ConsentDocument({ data }: { data: ConsentData }) {
   )
 }
 
+function ConsentDialog({ selected, busy, error, onClose, onExport }: {
+  selected: ConsentForm
+  busy: boolean
+  error: string
+  onClose: () => void
+  onExport: () => void
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null)
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+    dialog.showModal()
+    return () => { dialog.close() }
+  }, [])
+
+  return (
+    <dialog ref={dialogRef} className="consent-dialog" aria-labelledby="consent-dialog-title"
+      onCancel={event => { event.preventDefault(); onClose() }}
+      onKeyDown={event => {
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          onClose()
+        }
+      }}>
+      <div className="consent-dialog-header">
+        <h2 id="consent-dialog-title">טופס שמור</h2>
+        <button type="button" onClick={onClose}>סגירה</button>
+      </div>
+      <p>טופס חתום אינו ניתן לעריכה. לתיקון יש ליצור קישור חדש ולחתום מחדש.</p>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <button type="button" disabled={busy} onClick={onExport}>ייצוא ל-PDF</button>
+      <ConsentDocument key={selected.id} data={selected.data} />
+    </dialog>
+  )
+}
+
 export default function ConsentFormsPage() {
   const [pupils, setPupils] = useState<Pupil[]>([])
   const [pupilId, setPupilId] = useState('')
+  const [pupilSearch, setPupilSearch] = useState('')
   const [formType, setFormType] = useState<FormType>('psychological-intervention')
   const [summaries, setSummaries] = useState<ConsentSummary[]>([])
   const [links, setLinks] = useState<FormLink[]>([])
@@ -54,6 +92,10 @@ export default function ConsentFormsPage() {
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [exportError, setExportError] = useState('')
+  const formButtonRef = useRef<HTMLButtonElement | null>(null)
+  const search = pupilSearch.trim().toLocaleLowerCase('he')
+  const visiblePupils = pupils.filter(pupil => pupil.name.toLocaleLowerCase('he').includes(search))
 
   useEffect(() => {
     let active = true
@@ -87,6 +129,14 @@ export default function ConsentFormsPage() {
     setSelected(null)
     setLoading(!!id)
     setError('')
+  }
+
+  function searchPupils(value: string) {
+    setPupilSearch(value)
+    const selectedPupil = pupils.find(pupil => pupil.id === pupilId)
+    if (selectedPupil && !selectedPupil.name.toLocaleLowerCase('he').includes(value.trim().toLocaleLowerCase('he'))) {
+      choosePupil('')
+    }
   }
 
   async function generateLink() {
@@ -148,9 +198,11 @@ export default function ConsentFormsPage() {
     }
   }
 
-  async function openForm(id: string) {
+  async function openForm(id: string, button: HTMLButtonElement) {
+    formButtonRef.current = button
     setBusy(true)
     setError('')
+    setExportError('')
     try {
       const form = await getConsent(id)
       setSelected(form)
@@ -161,14 +213,21 @@ export default function ConsentFormsPage() {
     }
   }
 
+  function closeForm() {
+    setSelected(null)
+    requestAnimationFrame(() => {
+      if (formButtonRef.current?.isConnected) formButtonRef.current.focus()
+    })
+  }
+
   async function exportPdf() {
     if (!selected) return
     setBusy(true)
-    setError('')
+    setExportError('')
     try {
       await exportConsentPdf(selected.data)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'שגיאה ביצירת קובץ ה-PDF')
+      setExportError(err instanceof Error ? err.message : 'שגיאה ביצירת קובץ ה-PDF')
     } finally {
       setBusy(false)
     }
@@ -187,10 +246,14 @@ export default function ConsentFormsPage() {
             {formTypes.map(type => <option key={type.id} value={type.id}>{type.name}</option>)}
           </select>
         </label>
+        <label>חיפוש תלמיד/ה לפי שם
+          <input type="search" value={pupilSearch} disabled={busy}
+            onChange={event => searchPupils(event.target.value)} placeholder="הקלידו שם תלמיד/ה" />
+        </label>
         <label>בחירת תלמיד/ה
           <select value={pupilId} disabled={busy} onChange={event => choosePupil(event.target.value)}>
-            <option value="">יש לבחור תלמיד/ה</option>
-            {pupils.map(pupil => <option key={pupil.id} value={pupil.id}>{pupil.name} – {pupil.className}</option>)}
+            <option value="">{visiblePupils.length ? 'יש לבחור תלמיד/ה' : 'לא נמצאו תלמידים'}</option>
+            {visiblePupils.map(pupil => <option key={pupil.id} value={pupil.id}>{pupil.name} – {pupil.className}</option>)}
           </select>
         </label>
         {error && <p className="form-error" role="alert">{error}</p>}
@@ -224,15 +287,11 @@ export default function ConsentFormsPage() {
             <button type="button" disabled={busy || loading} onClick={refresh}>רענון</button>
             {loading ? <p>טוען טפסים...</p> : summaries.length === 0 ? <p>אין טפסים שמורים לתלמיד/ה.</p> :
               <ul>{summaries.map(item => <li key={item.id}>
-                <button type="button" disabled={busy} onClick={() => openForm(item.id)}>הצגת טופס מתאריך {item.date} (נשמר {new Date(item.created_at).toLocaleString('he-IL')})</button>
+                <button type="button" disabled={busy} onClick={event => openForm(item.id, event.currentTarget)}>הצגת טופס מתאריך {item.date} (נשמר {new Date(item.created_at).toLocaleString('he-IL')})</button>
               </li>)}</ul>}
           </div>
-          {selected && <section>
-            <h2>טופס שמור</h2>
-            <p>טופס חתום אינו ניתן לעריכה. לתיקון יש ליצור טופס חדש ולחתום מחדש.</p>
-            <button type="button" disabled={busy} onClick={exportPdf}>ייצוא ל-PDF</button>
-            <ConsentDocument key={selected.id} data={selected.data} />
-          </section>}
+          {selected && <ConsentDialog selected={selected} busy={busy} error={exportError}
+            onClose={closeForm} onExport={exportPdf} />}
         </>}
       </main>
     </div>

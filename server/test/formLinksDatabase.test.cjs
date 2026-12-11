@@ -14,7 +14,10 @@ require.cache[dbPath] = {
   } }
 }
 const { createFormLink, getPupilFormLinks, revokeFormLink, openPublicForm, submitPublicForm } = require('../dist/controllers/formLinkController.js')
+const { getPupils } = require('../dist/controllers/pupilController.js')
+const { getConsent } = require('../dist/controllers/consentController.js')
 const pupilId = '11111111-1111-4111-8111-111111111111'
+const otherPupilId = '22222222-2222-4222-8222-222222222222'
 const staff = { user_id: 1, role: 'user', grade: 'א1' }
 
 function response() {
@@ -60,6 +63,7 @@ before(async () => {
       data JSONB NOT NULL CHECK (data->>'school' <> 'FAIL'), created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
     INSERT INTO pupils_view VALUES ('${pupilId}', 'תלמיד בדיקה', 'א1');
+    INSERT INTO pupils_view VALUES ('${otherPupilId}', 'תלמיד אחר', 'ב1');
   `)
 })
 after(async () => { await db.close() })
@@ -125,4 +129,37 @@ test('only staff in the pupil class can list or revoke a link', async () => {
   const open = response()
   await openPublicForm({ body: { token: link.token } }, open)
   assert.equal(open.statusCode, 410)
+})
+
+test('pupil selection is limited to the assigned class except for admin and superuser', async () => {
+  for (const [user, expected] of [
+    [staff, [pupilId]],
+    [{ ...staff, role: 'superuser', grade: null }, [pupilId, otherPupilId]],
+    [{ ...staff, role: 'admin', grade: null }, [pupilId, otherPupilId]]
+  ]) {
+    const res = response()
+    await getPupils({ user }, res)
+    assert.equal(res.statusCode, 200)
+    assert.deepEqual(res.body.map(row => row.id).sort(), expected.sort())
+  }
+  const noClass = response()
+  await getPupils({ user: { ...staff, grade: null } }, noClass)
+  assert.equal(noClass.statusCode, 403)
+})
+
+test('form access follows the same class restrictions as pupil selection', async () => {
+  const row = await db.query(
+    'INSERT INTO consent_forms (pupil_id, data) VALUES ($1, $2::jsonb) RETURNING id',
+    [otherPupilId, JSON.stringify(consent())]
+  )
+  const id = row.rows[0].id
+  for (const [user, status] of [
+    [staff, 404],
+    [{ ...staff, role: 'superuser', grade: null }, 200],
+    [{ ...staff, role: 'admin', grade: null }, 200]
+  ]) {
+    const res = response()
+    await getConsent({ user, params: { id } }, res)
+    assert.equal(res.statusCode, status)
+  }
 })
