@@ -1,6 +1,13 @@
 import type { ReferralData } from '../utils/referralFields'
 import type { SchoolReferralData } from '../utils/schoolReferralFields'
 
+export type SignerNameInput = {
+  field: 'motherName' | 'fatherName'
+  value: string
+  editable: boolean
+  onChange: (value: string) => void
+}
+
 export type ConsentData = {
   date: string
   pupilName: string

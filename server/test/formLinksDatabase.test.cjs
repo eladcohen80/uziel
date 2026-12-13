@@ -164,7 +164,7 @@ test('referral validation rejects invalid family data and missing signatures', (
 
 test('a second signature link keeps signed content immutable and cannot be replayed', async () => {
   const first = await create()
-  const original = { ...consent(), identityNumber: '987654321' }
+  const original = { ...consent(), identityNumber: '987654321', fatherName: '\t\u00a0' }
   const wrongEndpoint = response()
   await submitSecondSignature({ body: { token: first.token, signature: original.motherSignature } }, wrongEndpoint)
   assert.equal(wrongEndpoint.statusCode, 410)
@@ -213,15 +213,18 @@ test('a second signature link keeps signed content immutable and cannot be repla
   const image = new PNG({ width: 480, height: 140 })
   image.data[7] = 255
   const signature = 'data:image/png;base64,' + PNG.sync.write(image).toString('base64')
+  const badName = response()
+  await submitSecondSignature({ body: { token: firstLink.token, signature, signerName: '   ' } }, badName)
+  assert.equal(badName.statusCode, 400)
   const a = response()
   const b = response()
   await Promise.all([
-    submitSecondSignature({ body: { token: firstLink.token, signature, data: { ...original, school: 'tampered' } } }, a),
-    submitSecondSignature({ body: { token: secondLink.token, signature } }, b)
+    submitSecondSignature({ body: { token: firstLink.token, signature, signerName: 'שם האב', data: { ...original, school: 'tampered' } } }, a),
+    submitSecondSignature({ body: { token: secondLink.token, signature, signerName: 'שם האב' } }, b)
   ])
   assert.deepEqual([a.statusCode, b.statusCode].sort(), [201, 410])
   const updated = await db.query('SELECT data FROM consent_forms WHERE id = $1', [formId])
-  assert.deepEqual(updated.rows[0].data, { ...saved.rows[0].data, fatherSignature: signature })
+  assert.deepEqual(updated.rows[0].data, { ...saved.rows[0].data, fatherName: 'שם האב', fatherSignature: signature })
   const replay = response()
   await submitSecondSignature({ body: { token: firstLink.token, signature } }, replay)
   assert.equal(replay.statusCode, 410)
@@ -255,11 +258,54 @@ test('divorced referral remains pending until the second parent signs', async ()
   assert.equal(second.statusCode, 201)
   assert.equal(second.body.signature_field, 'motherSignature')
   const signed = response()
-  await submitSecondSignature({ body: { token: second.body.token, signature: consent().motherSignature } }, signed)
+  await submitSecondSignature({ body: { token: second.body.token, signature: consent().motherSignature, signerName: 'שם האם' } }, signed)
   assert.equal(signed.statusCode, 201)
+  const updated = await db.query('SELECT data FROM consent_forms WHERE id = $1', [formId])
+  assert.equal(updated.rows[0].data.motherName, 'שם האם')
+  assert.equal(updated.rows[0].data.fatherSignature, data.fatherSignature)
   const complete = response()
   await getPupilConsents({ user: staff, params: { pupilId } }, complete)
   assert.equal(complete.body.find(form => form.id === formId).has_mother_signature, true)
+})
+
+test('a prefilled signer name cannot be overwritten and the link remains usable', async () => {
+  const link = await create()
+  const data = { ...consent(), identityNumber: '222222223', fatherName: 'שם קיים' }
+  const sent = response()
+  await submitPublicForm({ body: { token: link.token, data } }, sent)
+  assert.equal(sent.statusCode, 201)
+  const rows = await db.query("SELECT id FROM consent_forms WHERE data->>'identityNumber' = $1", [data.identityNumber])
+  const second = response()
+  await createSecondSignatureLink({ user: staff, body: { form_id: rows.rows[0].id } }, second)
+  assert.equal(second.statusCode, 201)
+  const changed = response()
+  await submitSecondSignature({ body: { token: second.body.token, signature: data.motherSignature, signerName: 'שם אחר' } }, changed)
+  assert.equal(changed.statusCode, 410)
+  const opened = response()
+  await openPublicForm({ body: { token: second.body.token } }, opened)
+  assert.equal(opened.statusCode, 200)
+  const signed = response()
+  await submitSecondSignature({ body: { token: second.body.token, signature: data.motherSignature, signerName: data.fatherName } }, signed)
+  assert.equal(signed.statusCode, 201)
+  const saved = await db.query('SELECT data FROM consent_forms WHERE id = $1', [rows.rows[0].id])
+  assert.equal(saved.rows[0].data.fatherName, data.fatherName)
+  assert.equal(saved.rows[0].data.motherSignature, data.motherSignature)
+})
+
+test('a previously opened second-signature form can still submit without a name field', async () => {
+  const link = await create()
+  const data = { ...consent(), identityNumber: '222222224' }
+  const sent = response()
+  await submitPublicForm({ body: { token: link.token, data } }, sent)
+  assert.equal(sent.statusCode, 201)
+  const rows = await db.query("SELECT id, data FROM consent_forms WHERE data->>'identityNumber' = $1", [data.identityNumber])
+  const second = response()
+  await createSecondSignatureLink({ user: staff, body: { form_id: rows.rows[0].id } }, second)
+  const signed = response()
+  await submitSecondSignature({ body: { token: second.body.token, signature: data.motherSignature } }, signed)
+  assert.equal(signed.statusCode, 201)
+  const saved = await db.query('SELECT data FROM consent_forms WHERE id = $1', [rows.rows[0].id])
+  assert.deepEqual(saved.rows[0].data, { ...rows.rows[0].data, fatherSignature: data.motherSignature })
 })
 after(async () => { await db.close() })
 

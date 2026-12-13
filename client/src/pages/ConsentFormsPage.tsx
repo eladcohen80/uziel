@@ -161,7 +161,7 @@ function ConsentDialog({ selected, busy, error, secondLink, secondLinkNotice, on
       {error && <p className="form-error" role="alert">{error}</p>}
       <button type="button" disabled={busy} onClick={onExport}>{incompleteReferral ? 'ייצוא טופס חלקי ל-PDF' : 'ייצוא ל-PDF'}</button>
       {missingSignature && <section>
-        <p>ניתן לשלוח להורה השני קישור חד־פעמי להוספת חתימה. כל מי שמחזיק בקישור יוכל לראות את כל פרטי הטופס החתום, ללא אימות זהות. יש לשלוח אותו רק להורה המתאים.</p>
+        <p>ניתן לשלוח להורה השני קישור חד־פעמי להוספת שמו, אם חסר, וחתימתו. כל מי שמחזיק בקישור יוכל לראות את כל פרטי הטופס החתום, ללא אימות זהות. יש לשלוח אותו רק להורה המתאים.</p>
         <button type="button" disabled={busy} onClick={onCreateSecondLink}>יצירת קישור לחתימת ההורה השני</button>
         {secondLink && <div>
           <label>קישור לחתימת ההורה השני

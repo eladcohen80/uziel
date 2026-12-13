@@ -182,27 +182,48 @@ export async function submitPublicForm(req: Request, res: Response) {
 }
 
 export async function submitSecondSignature(req: Request, res: Response) {
-    const { token, signature } = req.body ?? {}
+    const { token, signature, signerName } = req.body ?? {}
     if (typeof token !== 'string' || !tokenPattern.test(token)) return invalidLink(res)
     if (typeof signature !== 'string' || !signature || !validSignature(signature)) {
         return res.status(400).json({ error: 'יש לצרף חתימה תקינה' })
     }
+    if (signerName !== undefined && (typeof signerName !== 'string' || !signerName.trim() || signerName.length > 250)) {
+        return res.status(400).json({ error: 'יש למלא שם הורה תקין' })
+    }
+    const hasSignerName = signerName !== undefined
+    const name = typeof signerName === 'string' ? signerName : ''
+    const trimCharacters = '\u0009\u000a\u000b\u000c\u000d\u0020\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff'
     try {
         const rows = await sql`WITH consumed AS (
-            UPDATE form_links SET used_at = now()
-            WHERE token_hash = ${tokenHash(token)} AND consent_form_id IS NOT NULL
-                AND signature_field IN ('motherSignature', 'fatherSignature')
-                AND form_type IN ('psychological-intervention', 'therapy-referral')
-                AND used_at IS NULL AND revoked_at IS NULL AND expires_at > now()
-            RETURNING consent_form_id, signature_field, form_type, pupil_id
+            UPDATE form_links l SET used_at = now()
+            WHERE l.token_hash = ${tokenHash(token)} AND l.consent_form_id IS NOT NULL
+                AND l.signature_field IN ('motherSignature', 'fatherSignature')
+                AND l.form_type IN ('psychological-intervention', 'therapy-referral')
+                AND l.used_at IS NULL AND l.revoked_at IS NULL AND l.expires_at > now()
+                AND (NOT ${hasSignerName}::boolean OR EXISTS (
+                    SELECT 1 FROM consent_forms c WHERE c.id = l.consent_form_id
+                        AND jsonb_typeof(c.data->(CASE WHEN l.signature_field = 'motherSignature' THEN 'motherName' ELSE 'fatherName' END)) = 'string'
+                        AND (btrim(c.data->>(CASE WHEN l.signature_field = 'motherSignature' THEN 'motherName' ELSE 'fatherName' END), ${trimCharacters}) = ''
+                            OR c.data->>(CASE WHEN l.signature_field = 'motherSignature' THEN 'motherName' ELSE 'fatherName' END) = ${name})
+                ))
+            RETURNING l.consent_form_id, l.signature_field, l.form_type, l.pupil_id
         ), signed AS (
             UPDATE consent_forms c
-            SET data = jsonb_set(c.data, ARRAY[consumed.signature_field], to_jsonb(${signature}::text), false)
+            SET data = jsonb_set(
+                CASE WHEN ${hasSignerName}::boolean THEN jsonb_set(c.data,
+                    ARRAY[CASE WHEN consumed.signature_field = 'motherSignature' THEN 'motherName' ELSE 'fatherName' END],
+                    to_jsonb(${name}::text), false) ELSE c.data END,
+                ARRAY[consumed.signature_field], to_jsonb(${signature}::text), false)
             FROM consumed
             WHERE c.id = consumed.consent_form_id AND c.pupil_id = consumed.pupil_id
                 AND c.form_type = consumed.form_type
                 AND c.data->>consumed.signature_field = ''
                 AND c.data->>(CASE WHEN consumed.signature_field = 'motherSignature' THEN 'fatherSignature' ELSE 'motherSignature' END) <> ''
+                AND (NOT ${hasSignerName}::boolean OR (
+                    jsonb_typeof(c.data->(CASE WHEN consumed.signature_field = 'motherSignature' THEN 'motherName' ELSE 'fatherName' END)) = 'string'
+                    AND (btrim(c.data->>(CASE WHEN consumed.signature_field = 'motherSignature' THEN 'motherName' ELSE 'fatherName' END), ${trimCharacters}) = ''
+                        OR c.data->>(CASE WHEN consumed.signature_field = 'motherSignature' THEN 'motherName' ELSE 'fatherName' END) = ${name})
+                ))
             RETURNING c.id
         )
         SELECT id FROM signed`

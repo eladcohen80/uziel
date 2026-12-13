@@ -19,6 +19,9 @@ export default function PublicFormPage() {
   const [form, setForm] = useState<PublicForm | null>(null)
   const [signatureField, setSignatureField] = useState<SignatureField | null>(null)
   const [signature, setSignature] = useState('')
+  const [signatureVersion, setSignatureVersion] = useState(0)
+  const [signerName, setSignerName] = useState('')
+  const [signerNameEditable, setSignerNameEditable] = useState(false)
   const [loading, setLoading] = useState(!!token && secure)
   const [busy, setBusy] = useState(false)
   const [sent, setSent] = useState(false)
@@ -33,6 +36,9 @@ export default function PublicFormPage() {
       if (!active) return
       if (form.mode === 'second-signature') {
         setSignatureField(form.signature_field)
+        const name = form.data[form.signature_field === 'motherSignature' ? 'motherName' : 'fatherName']
+        setSignerName(name)
+        setSignerNameEditable(!name.trim())
         if (form.form_type === 'psychological-intervention') {
           setForm({ formType: form.form_type, data: form.data })
         } else {
@@ -56,6 +62,10 @@ export default function PublicFormPage() {
     if (!form || busy) return
     const data = form.data
     if (signatureField) {
+      if (!signerName.trim()) {
+        setError('יש למלא את שם ההורה החותם.')
+        return
+      }
       if (!signature) {
         setError('יש לחתום לפני שליחת הטופס.')
         return
@@ -63,12 +73,13 @@ export default function PublicFormPage() {
       setBusy(true)
       setError('')
       try {
+        const nameField = signatureField === 'motherSignature' ? 'motherName' : 'fatherName'
         if (form.formType === 'psychological-intervention') {
-          await renderConsentOverlay({ ...form.data, [signatureField]: signature })
+          await renderConsentOverlay({ ...form.data, [nameField]: signerName, [signatureField]: signature })
         } else {
-          await renderReferralOverlays({ ...form.data, [signatureField]: signature })
+          await renderReferralOverlays({ ...form.data, [nameField]: signerName, [signatureField]: signature })
         }
-        await submitSecondSignature(token, signature)
+        await submitSecondSignature(token, signature, signerName)
         setSent(true)
         setForm(null)
         setSignature('')
@@ -114,6 +125,19 @@ export default function PublicFormPage() {
     }
   }
 
+  const signerNameInput = signatureField ? {
+    field: signatureField === 'motherSignature' ? 'motherName' as const : 'fatherName' as const,
+    value: signerName,
+    editable: signerNameEditable,
+    onChange: (value: string) => {
+      setSignerName(value)
+      if (signature) {
+        setSignature('')
+        setSignatureVersion(version => version + 1)
+      }
+    }
+  } : undefined
+
   return <div className="page consent-page" dir="rtl">
     <main className="consent-content">
       <h1>{formTypes.find(type => type.id === form?.formType)?.name ?? 'טופס להורים'}</h1>
@@ -124,17 +148,17 @@ export default function PublicFormPage() {
           'הטופס נשלח לבית הספר. אם נדרשת חתימה נוספת, צוות בית הספר יוכל לשלוח קישור להורה השני.'}</p>}
       {form && !sent && <form className="consent-form" onSubmit={submit}>
         {signatureField
-          ? <p>הטופס מולא ונחתם על ידי ההורה הראשון. יש לקרוא את פרטיו לפני החתימה; לא ניתן לשנותם בקישור זה. חתימה על המסך אינה מאמתת את זהות החותם.</p>
+          ? <p>הטופס מולא ונחתם על ידי ההורה הראשון. יש לקרוא אותו לפני החתימה. אפשר למלא את שם ההורה החותם אם הוא חסר; יתר הפרטים נעולים. שינוי השם לאחר החתימה ינקה את החתימה. חתימה על המסך אינה מאמתת את זהות החותם.</p>
           : <p>אם שם התלמיד או הכיתה אינם נכונים, יש לפנות לצוות בית הספר לקבלת קישור חדש.</p>}
         <fieldset disabled={busy}>
-          <fieldset disabled={!!signatureField}>
+          <fieldset>
             {form.formType === 'psychological-intervention'
-              ? <ConsentFormFields data={form.data} readOnly={!!signatureField} onChange={data => setForm({ formType: form.formType, data })} />
-              : <ReferralFormFields data={form.data} readOnly={!!signatureField} onChange={data => setForm({ formType: form.formType, data })} />}
+              ? <ConsentFormFields data={form.data} readOnly={!!signatureField} signerName={signerNameInput} onChange={data => setForm({ formType: form.formType, data })} />
+              : <ReferralFormFields data={form.data} readOnly={!!signatureField} signerName={signerNameInput} onChange={data => setForm({ formType: form.formType, data })} />}
           </fieldset>
           {signatureField && <>
-            <p>יש לכתוב שם מלא וחתימה באזור החתימה.</p>
-            <SignaturePad label={signatureField === 'motherSignature' ? 'שם מלא וחתימת האם' : 'שם מלא וחתימת האב'}
+            <p>יש למלא את שם ההורה החותם ולחתום.</p>
+            <SignaturePad key={signatureVersion} label={signatureField === 'motherSignature' ? 'חתימת האם' : 'חתימת האב'}
               signed={!!signature} onChange={setSignature} />
           </>}
           <button type="submit">{busy ? 'שולח...' : signatureField ? 'שליחת החתימה' : 'שליחת הטופס לבית הספר'}</button>

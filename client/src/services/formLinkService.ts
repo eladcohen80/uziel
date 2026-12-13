@@ -93,8 +93,8 @@ export async function openPublicForm(token: string): Promise<OpenPublicForm> {
   return response.json()
 }
 
-export async function submitSecondSignature(token: string, signature: string): Promise<void> {
-  const response = await publicRequest('submit-signature', { token, signature })
+export async function submitSecondSignature(token: string, signature: string, signerName: string): Promise<void> {
+  const response = await publicRequest('submit-signature', { token, signature, signerName })
   if (!response.ok) throw new Error(await errorMessage(response, 'שגיאה בשמירת החתימה'))
 }
 

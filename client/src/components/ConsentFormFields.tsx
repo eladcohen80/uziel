@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import SignaturePad from './SignaturePad'
-import type { ConsentData } from '../types/ConsentForm'
+import type { ConsentData, SignerNameInput } from '../types/ConsentForm'
 import { consentFields } from '../utils/consentFields'
 
-export default function ConsentFormFields({ data, onChange, readOnly = false }: {
+export default function ConsentFormFields({ data, onChange, readOnly = false, signerName }: {
   data: ConsentData
   onChange: (value: ConsentData) => void
   readOnly?: boolean
+  signerName?: SignerNameInput
 }) {
   const [padVersion, setPadVersion] = useState(0)
 
@@ -20,17 +21,17 @@ export default function ConsentFormFields({ data, onChange, readOnly = false }: 
     <div className="consent-fields">{consentFields.map(field => <label key={field.key}>
       {field.label}
       <input type={field.type ?? 'text'} value={data[field.key]} maxLength={field.type === 'date' ? undefined : 250}
-        readOnly={field.key === 'pupilName' || field.key === 'className'}
+        disabled={readOnly} readOnly={field.key === 'pupilName' || field.key === 'className'}
         onChange={event => changeField(field.key, event.target.value)} required />
     </label>)}</div>
     <label>מצב משפחתי
-      <select required value={data.familyStatus} onChange={event => changeField('familyStatus', event.target.value)}>
+      <select required disabled={readOnly} value={data.familyStatus} onChange={event => changeField('familyStatus', event.target.value)}>
         <option value="">יש לבחור</option>
         {['נשואים', 'פרודים', 'גרושים', 'חד הורי', 'אחר'].map(status => <option key={status} value={status}>{status}</option>)}
       </select>
     </label>
     {data.familyStatus === 'אחר' && <label>פירוט מצב משפחתי
-      <input required maxLength={250} value={data.familyStatusOther} onChange={event => changeField('familyStatusOther', event.target.value)} />
+      <input required disabled={readOnly} maxLength={250} value={data.familyStatusOther} onChange={event => changeField('familyStatusOther', event.target.value)} />
     </label>}
     <div className="consent-statement">
       <p>אנו מאשרים לפסיכולוג/ית {data.psychologist || '_______________'} לבצע התערבות פסיכולוגית מסוג תצפית / שיחה עם בננו / בתנו על תפקודו במסגרת החינוכית.</p>
@@ -38,8 +39,12 @@ export default function ConsentFormFields({ data, onChange, readOnly = false }: 
     </div>
     {!readOnly && <p>נדרשת חתימה של הורה אחד לפחות. אפשר למלא גם את שם ההורה השני מראש ולצרף את חתימתו בהמשך. חתימה על המסך אינה מאמתת את זהות החותם.</p>}
     <div className="consent-fields">
-      <label>שם האם <input maxLength={250} value={data.motherName} onChange={event => changeField('motherName', event.target.value)} /></label>
-      <label>שם האב <input maxLength={250} value={data.fatherName} onChange={event => changeField('fatherName', event.target.value)} /></label>
+      {(['motherName', 'fatherName'] as const).map(field => <label key={field}>{field === 'motherName' ? 'שם האם' : 'שם האב'}
+        <input maxLength={250} disabled={readOnly && !(signerName?.field === field && signerName.editable)}
+          required={readOnly && signerName?.field === field && signerName.editable}
+          value={signerName?.field === field ? signerName.value : data[field]}
+          onChange={event => signerName?.field === field ? signerName.onChange(event.target.value) : changeField(field, event.target.value)} />
+      </label>)}
     </div>
     {readOnly ? <div className="consent-fields">
       {(['motherSignature', 'fatherSignature'] as const).map(key => data[key] &&
