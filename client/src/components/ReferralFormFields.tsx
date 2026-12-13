@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import SignaturePad from './SignaturePad'
 import { familyFields, newFamilyMember, personalFields, questionFields, type FamilyMember, type ReferralData } from '../utils/referralFields'
 
-export default function ReferralFormFields({ data, onChange }: { data: ReferralData; onChange: (data: ReferralData) => void }) {
+export default function ReferralFormFields({ data, onChange, readOnly = false }: { data: ReferralData; onChange: (data: ReferralData) => void; readOnly?: boolean }) {
   const [padVersion, setPadVersion] = useState(0)
   const [siblingCount, setSiblingCount] = useState(() => data.family.slice(2).reduce(
     (count, member, index) => familyFields.some(field => member[field.key].trim()) ? index + 1 : count, 0
@@ -24,9 +24,9 @@ export default function ReferralFormFields({ data, onChange }: { data: ReferralD
     requestAnimationFrame(() => siblingNameRefs.current[siblingCount]?.focus())
   }
   return <>
-    <p>יש למלא את הפרטים לפני החתימה. שינוי פרטים לאחר חתימה ינקה את החתימות.</p>
+    {!readOnly && <p>יש למלא את הפרטים לפני החתימה. שינוי פרטים לאחר חתימה ינקה את החתימות.</p>}
     <p>התלמיד/ה שנבחר/ה: {data.pupilName} — כיתה {data.className}</p>
-    <p>יש לוודא שהשם הפרטי ושם המשפחה חולקו נכון ולתקנם במידת הצורך.</p>
+    {!readOnly && <p>יש לוודא שהשם הפרטי ושם המשפחה חולקו נכון ולתקנם במידת הצורך.</p>}
     <h2>פרטים אישיים</h2>
     <div className="consent-fields">{personalFields.map(field => <label key={field.key}>
       {field.label}
@@ -42,12 +42,12 @@ export default function ReferralFormFields({ data, onChange }: { data: ReferralD
           ref={index >= 2 && field.key === 'name' ? input => { siblingNameRefs.current[index - 2] = input } : undefined}
           onChange={event => changeFamily(index, field.key, event.target.value)} />
       </label>)}</div>
-      {index >= 2 && <button type="button" onClick={() => removeSibling(index)}>הסרת אח/ות {index - 1}</button>}
+      {!readOnly && index >= 2 && <button type="button" onClick={() => removeSibling(index)}>הסרת אח/ות {index - 1}</button>}
     </fieldset>)}
-    <button type="button" disabled={siblingCount >= 8} onClick={addSibling}>
+    {!readOnly && <><button type="button" disabled={siblingCount >= 8} onClick={addSibling}>
       הוספת אח/ות
     </button>
-    <p>אפשר להוסיף עד שמונה אחים ואחיות.</p>
+    <p>אפשר להוסיף עד שמונה אחים ואחיות.</p></>}
     <label>מצב משפחתי
       <select required value={data.familyStatus} onChange={event => change({ familyStatus: event.target.value })}>
         <option value="">יש לבחור</option>
@@ -63,10 +63,15 @@ export default function ReferralFormFields({ data, onChange }: { data: ReferralD
     <h2>לתשומת לבכם</h2>
     <p>הקבלה לטיפול מותנית בהתאמת ההפניה ובזמינות המטפלים; ייתכן זמן המתנה. הטיפול והדרכת ההורים מחייבים הגעה סדירה ובזמן של שני ההורים, לפחות פעם בחודש. אי הגעה סדירה עלולה לגרום להפסקת הטיפול.</p>
     <p>יש להעביר בנפרד אבחונים או סיכומי טיפול רלוונטיים; לא ניתן לצרף קבצים בטופס זה.</p>
-    <p>נדרשת חתימת הורה אחד לפחות. להורים גרושים חובה חתימת שני ההורים. חתימה על המסך אינה מאמתת את זהות החותם.</p>
-    <div className="consent-fields" key={padVersion}>
+    <p>נדרשת חתימת הורה אחד לפחות. להורים גרושים נדרשות שתי חתימות להשלמת הטופס; אפשר להוסיף את החתימה השנייה בהמשך. חתימה על המסך אינה מאמתת את זהות החותם.</p>
+    {readOnly ? <div className="consent-fields">
+      {(['motherSignature', 'fatherSignature'] as const).map(key => data[key] &&
+        <div key={key}>{key === 'motherSignature' ? 'חתימת האם' : 'חתימת האב'}
+          <img src={data[key]} alt={key === 'motherSignature' ? 'חתימת האם' : 'חתימת האב'} style={{ display: 'block', maxWidth: '240px' }} />
+        </div>)}
+    </div> : <div className="consent-fields" key={padVersion}>
       <SignaturePad label="חתימת האם" signed={!!data.motherSignature} onChange={value => onChange({ ...data, motherSignature: value })} />
       <SignaturePad label="חתימת האב" signed={!!data.fatherSignature} onChange={value => onChange({ ...data, fatherSignature: value })} />
-    </div>
+    </div>}
   </>
 }

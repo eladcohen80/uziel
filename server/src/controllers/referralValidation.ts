@@ -27,7 +27,6 @@ export function validReferralData(value: unknown): value is ReferralData {
         member && typeof member === 'object' && !Array.isArray(member) &&
         familyFields.every(key => typeof member[key] === 'string' && member[key].length <= 250))) return false
     if (!validSignature(d.motherSignature) || !validSignature(d.fatherSignature)) return false
-    if (d.familyStatus === 'גרושים') return Boolean(d.motherSignature && d.fatherSignature)
     return Boolean(d.motherSignature || d.fatherSignature)
 }
 

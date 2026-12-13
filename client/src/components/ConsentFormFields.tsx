@@ -3,9 +3,10 @@ import SignaturePad from './SignaturePad'
 import type { ConsentData } from '../types/ConsentForm'
 import { consentFields } from '../utils/consentFields'
 
-export default function ConsentFormFields({ data, onChange }: {
+export default function ConsentFormFields({ data, onChange, readOnly = false }: {
   data: ConsentData
   onChange: (value: ConsentData) => void
+  readOnly?: boolean
 }) {
   const [padVersion, setPadVersion] = useState(0)
 
@@ -15,7 +16,7 @@ export default function ConsentFormFields({ data, onChange }: {
   }
 
   return <>
-    <p>יש למלא את הפרטים לפני החתימה. שינוי פרטים לאחר חתימה ינקה את החתימות.</p>
+    {!readOnly && <p>יש למלא את הפרטים לפני החתימה. שינוי פרטים לאחר חתימה ינקה את החתימות.</p>}
     <div className="consent-fields">{consentFields.map(field => <label key={field.key}>
       {field.label}
       <input type={field.type ?? 'text'} value={data[field.key]} maxLength={field.type === 'date' ? undefined : 250}
@@ -35,14 +36,19 @@ export default function ConsentFormFields({ data, onChange }: {
       <p>אנו מאשרים לפסיכולוג/ית {data.psychologist || '_______________'} לבצע התערבות פסיכולוגית מסוג תצפית / שיחה עם בננו / בתנו על תפקודו במסגרת החינוכית.</p>
       <p>אנו מודעים לכך שבמידת הצורך על פי שיקול דעתו של הפסיכולוג יהיה עלינו להגיע לפגישה על מנת לקבל את סיכום ההתערבות והמלצתו המקצועית להמשך טיפול.</p>
     </div>
-    <p>נדרשת חתימה של הורה אחד לפחות. חתימה על המסך אינה מאמתת את זהות החותם.</p>
+    {!readOnly && <p>נדרשת חתימה של הורה אחד לפחות. אפשר למלא גם את שם ההורה השני מראש ולצרף את חתימתו בהמשך. חתימה על המסך אינה מאמתת את זהות החותם.</p>}
     <div className="consent-fields">
       <label>שם האם <input maxLength={250} value={data.motherName} onChange={event => changeField('motherName', event.target.value)} /></label>
       <label>שם האב <input maxLength={250} value={data.fatherName} onChange={event => changeField('fatherName', event.target.value)} /></label>
     </div>
-    <div className="consent-fields" key={padVersion}>
+    {readOnly ? <div className="consent-fields">
+      {(['motherSignature', 'fatherSignature'] as const).map(key => data[key] &&
+        <div key={key}>{key === 'motherSignature' ? 'חתימת האם' : 'חתימת האב'}
+          <img src={data[key]} alt={key === 'motherSignature' ? 'חתימת האם' : 'חתימת האב'} style={{ display: 'block', maxWidth: '240px' }} />
+        </div>)}
+    </div> : <div className="consent-fields" key={padVersion}>
       <SignaturePad label="חתימת האם" signed={!!data.motherSignature} onChange={value => onChange({ ...data, motherSignature: value })} />
       <SignaturePad label="חתימת האב" signed={!!data.fatherSignature} onChange={value => onChange({ ...data, fatherSignature: value })} />
-    </div>
+    </div>}
   </>
 }

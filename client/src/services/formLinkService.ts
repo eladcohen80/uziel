@@ -5,9 +5,12 @@ import type { ReferralData } from '../utils/referralFields'
 
 export const formTypes = [
   { id: 'psychological-intervention', name: 'בקשה להתערבות פסיכולוג/ית' },
-  { id: 'therapy-referral', name: 'שאלון הפניה לטיפול פסיכולוגי והדרכת הורים' }
+  { id: 'therapy-referral', name: 'שאלון הפניה לטיפול פסיכולוגי והדרכת הורים' },
+  { id: 'school-therapy-referral', name: 'שאלון הפניה לטיפול פסיכולוגי — למילוי בית הספר' }
 ] as const
 export type FormType = typeof formTypes[number]['id']
+export type PublicFormType = Exclude<FormType, 'school-therapy-referral'>
+export type SignatureField = 'motherSignature' | 'fatherSignature'
 export type FormLink = {
   id: string
   form_type: FormType
@@ -16,8 +19,14 @@ export type FormLink = {
   expires_at: string
   used_at: string | null
   revoked_at: string | null
-  status: 'pending' | 'used' | 'revoked' | 'expired'
+  consent_form_id?: string | null
+  signature_field?: SignatureField | null
+  status: 'pending' | 'used' | 'revoked' | 'expired' | 'superseded'
 }
+type PublicFormInfo = { pupil_name: string; class_name: string }
+type OpenPublicForm = (PublicFormInfo & { form_type: PublicFormType; mode?: undefined }) |
+  (PublicFormInfo & { form_type: 'psychological-intervention'; mode: 'second-signature'; signature_field: SignatureField; data: ConsentData }) |
+  (PublicFormInfo & { form_type: 'therapy-referral'; mode: 'second-signature'; signature_field: SignatureField; data: ReferralData })
 
 export function isSecureFormConnection(): boolean {
   try {
@@ -38,12 +47,21 @@ async function errorMessage(response: Response, fallback: string): Promise<strin
   }
 }
 
-export async function createFormLink(pupilId: string, formType: FormType): Promise<FormLink & { token: string }> {
+export async function createFormLink(pupilId: string, formType: PublicFormType): Promise<FormLink & { token: string }> {
   const response = await authFetch(`${API_BASE}/api/form-links`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ pupil_id: pupilId, form_type: formType })
   })
   if (!response.ok) throw new Error(await errorMessage(response, 'שגיאה ביצירת הקישור'))
+  return response.json()
+}
+
+export async function createSecondSignatureLink(formId: string): Promise<FormLink & { token: string }> {
+  const response = await authFetch(`${API_BASE}/api/form-links/second-signature`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ form_id: formId })
+  })
+  if (!response.ok) throw new Error(await errorMessage(response, 'שגיאה ביצירת הקישור לחתימה נוספת'))
   return response.json()
 }
 
@@ -69,13 +87,18 @@ async function publicRequest(path: string, body: object): Promise<Response> {
   }
 }
 
-export async function openPublicForm(token: string): Promise<{ form_type: FormType; pupil_name: string; class_name: string }> {
+export async function openPublicForm(token: string): Promise<OpenPublicForm> {
   const response = await publicRequest('open', { token })
   if (!response.ok) throw new Error(await errorMessage(response, 'שגיאה בטעינת הטופס'))
   return response.json()
 }
 
-export async function submitPublicForm(token: string, formType: FormType, data: ConsentData | ReferralData): Promise<void> {
+export async function submitSecondSignature(token: string, signature: string): Promise<void> {
+  const response = await publicRequest('submit-signature', { token, signature })
+  if (!response.ok) throw new Error(await errorMessage(response, 'שגיאה בשמירת החתימה'))
+}
+
+export async function submitPublicForm(token: string, formType: PublicFormType, data: ConsentData | ReferralData): Promise<void> {
   const response = await publicRequest('submit', { token, form_type: formType, data })
   if (!response.ok) throw new Error(await errorMessage(response, 'שגיאה בשליחת הטופס'))
 }

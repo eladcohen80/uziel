@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import Navbar from '../components/Navbar'
 import { consentFields } from '../utils/consentFields'
 import { getPupils } from '../services/pupilService'
-import { getConsent, listConsents } from '../services/consentService'
-import { createFormLink, listFormLinks, revokeFormLink, formTypes, isSecureFormConnection, type FormLink, type FormType } from '../services/formLinkService'
+import { getConsent, listConsents, saveSchoolReferral } from '../services/consentService'
+import { createFormLink, createSecondSignatureLink, listFormLinks, revokeFormLink, formTypes, isSecureFormConnection, type FormLink, type FormType } from '../services/formLinkService'
 import type { Pupil } from '../types/Pupil'
 import type { ConsentData, ConsentForm, ConsentSummary } from '../types/ConsentForm'
 import templateImage from '../assets/consent-template.png'
@@ -14,6 +14,42 @@ import referralPage1 from '../assets/therapy-referral-page-1.png'
 import referralPage2 from '../assets/therapy-referral-page-2.png'
 import referralPage3 from '../assets/therapy-referral-page-3.png'
 import referralPage4 from '../assets/therapy-referral-page-4.png'
+import SchoolReferralFields from '../components/SchoolReferralFields'
+import { newSchoolReferralData, schoolAbilities, schoolBehaviors, schoolPersonalFields, schoolQuestions, type SchoolReferralData } from '../utils/schoolReferralFields'
+import { downloadSchoolReferralPdf, makeSchoolReferralPdf } from '../utils/schoolReferralPdf'
+
+function SchoolReferralDocument({ data }: { data: SchoolReferralData }) {
+  const [url, setUrl] = useState('')
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let active = true
+    let objectUrl = ''
+    makeSchoolReferralPdf(data).then(bytes => {
+      if (active) {
+        objectUrl = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }))
+        setUrl(objectUrl)
+      }
+    }).catch(err => { if (active) setError(err instanceof Error ? err.message : 'שגיאה בהצגת הטופס') })
+    return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl) }
+  }, [data])
+  return <div className="consent-preview">
+    {error && <p className="form-error" role="alert">{error}</p>}
+    {url && <iframe title="תצוגה מקדימה של שאלון בית הספר" src={url} style={{ width: '100%', height: '75vh', border: 0 }} />}
+    <details><summary>פרטי השאלון בטקסט</summary>
+      <dl>
+        <div><dt>תלמיד/ה</dt><dd>{data.pupilName} — {data.className}</dd></div>
+        <div><dt>תאריך</dt><dd>{data.date}</dd></div>
+        {schoolPersonalFields.map((label, index) => <div key={label}><dt>{label}</dt><dd>{data.personal[index] || '—'}</dd></div>)}
+        {schoolQuestions.map((label, index) => <div key={label}><dt>{label}</dt><dd>{data.answers[index] || '—'}</dd></div>)}
+        {[...schoolBehaviors, ...schoolAbilities].map((label, index) => <div key={label}>
+          <dt>{label === 'אחר' && data.otherBehavior ? `אחר: ${data.otherBehavior}` : label}</dt>
+          <dd>דירוג: {data.ratings[index] || '—'}; הערות: {data.notes[index] || '—'}</dd>
+        </div>)}
+        <div><dt>חתימה</dt><dd>{data.signature ? 'נחתם' : 'לא נחתם'}</dd></div>
+      </dl>
+    </details>
+  </div>
+}
 
 function ConsentDocument({ data }: { data: ConsentData }) {
   const [overlay, setOverlay] = useState('')
@@ -38,9 +74,9 @@ function ConsentDocument({ data }: { data: ConsentData }) {
         <summary>פרטי הטופס בטקסט</summary>
         <dl>{consentFields.map(field => <div key={field.key}><dt>{field.label}</dt><dd>{data[field.key]}</dd></div>)}
           <div><dt>מצב משפחתי</dt><dd>{data.familyStatus === 'אחר' ? data.familyStatusOther : data.familyStatus}</dd></div>
-          <div><dt>שם האם</dt><dd>{data.motherName || 'לא צוין'}</dd></div>
+          <div><dt>שם האם</dt><dd>{data.motherName || (data.motherSignature ? 'יש לבדוק באזור החתימה' : 'לא צוין')}</dd></div>
           <div><dt>חתימת האם</dt><dd>{data.motherSignature ? 'נחתם' : 'לא נחתם'}</dd></div>
-          <div><dt>שם האב</dt><dd>{data.fatherName || 'לא צוין'}</dd></div>
+          <div><dt>שם האב</dt><dd>{data.fatherName || (data.fatherSignature ? 'יש לבדוק באזור החתימה' : 'לא צוין')}</dd></div>
           <div><dt>חתימת האב</dt><dd>{data.fatherSignature ? 'נחתם' : 'לא נחתם'}</dd></div>
         </dl>
       </details>
@@ -83,14 +119,22 @@ function ReferralDocument({ data }: { data: ReferralData }) {
   </div>
 }
 
-function ConsentDialog({ selected, busy, error, onClose, onExport }: {
+function ConsentDialog({ selected, busy, error, secondLink, secondLinkNotice, onClose, onExport, onCreateSecondLink, onCopySecondLink }: {
   selected: ConsentForm
   busy: boolean
   error: string
+  secondLink: string
+  secondLinkNotice: string
   onClose: () => void
   onExport: () => void
+  onCreateSecondLink: () => void
+  onCopySecondLink: () => void
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const missingSignature = selected.form_type !== 'school-therapy-referral' &&
+    Boolean(selected.data.motherSignature) !== Boolean(selected.data.fatherSignature)
+  const incompleteReferral = selected.form_type === 'therapy-referral' &&
+    selected.data.familyStatus === 'גרושים' && missingSignature
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -112,12 +156,27 @@ function ConsentDialog({ selected, busy, error, onClose, onExport }: {
         <h2 id="consent-dialog-title">טופס שמור</h2>
         <button type="button" onClick={onClose}>סגירה</button>
       </div>
-      <p>טופס חתום אינו ניתן לעריכה. לתיקון יש ליצור קישור חדש ולחתום מחדש.</p>
+      <p>{selected.form_type === 'school-therapy-referral' ? 'טופס שמור אינו ניתן לעריכה. לתיקון יש למלא טופס חדש.' : 'טופס חתום אינו ניתן לעריכה. לתיקון יש ליצור קישור חדש ולחתום מחדש.'}</p>
+      {incompleteReferral && <p role="status">הטופס אינו שלם: נדרשת חתימת ההורה השני.</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
-      <button type="button" disabled={busy} onClick={onExport}>ייצוא ל-PDF</button>
+      <button type="button" disabled={busy} onClick={onExport}>{incompleteReferral ? 'ייצוא טופס חלקי ל-PDF' : 'ייצוא ל-PDF'}</button>
+      {missingSignature && <section>
+        <p>ניתן לשלוח להורה השני קישור חד־פעמי להוספת חתימה. כל מי שמחזיק בקישור יוכל לראות את כל פרטי הטופס החתום, ללא אימות זהות. יש לשלוח אותו רק להורה המתאים.</p>
+        <button type="button" disabled={busy} onClick={onCreateSecondLink}>יצירת קישור לחתימת ההורה השני</button>
+        {secondLink && <div>
+          <label>קישור לחתימת ההורה השני
+            <input type="text" dir="ltr" readOnly value={secondLink} onFocus={event => event.currentTarget.select()} />
+          </label>
+          <button type="button" onClick={onCopySecondLink}>העתקת הקישור</button>
+          <p>הקישור תקף לשבעה ימים ומוצג רק כעת.</p>
+        </div>}
+        {secondLinkNotice && <p role="status">{secondLinkNotice}</p>}
+      </section>}
       {selected.form_type === 'psychological-intervention'
         ? <ConsentDocument key={selected.id} data={selected.data} />
-        : <ReferralDocument key={selected.id} data={selected.data} />}
+        : selected.form_type === 'therapy-referral'
+          ? <ReferralDocument key={selected.id} data={selected.data} />
+          : <SchoolReferralDocument key={selected.id} data={selected.data} />}
     </dialog>
   )
 }
@@ -132,12 +191,15 @@ export default function ConsentFormsPage() {
   const [summaries, setSummaries] = useState<ConsentSummary[]>([])
   const [links, setLinks] = useState<FormLink[]>([])
   const [generatedLink, setGeneratedLink] = useState('')
+  const [secondLink, setSecondLink] = useState('')
+  const [secondLinkNotice, setSecondLinkNotice] = useState('')
   const [notice, setNotice] = useState('')
   const [selected, setSelected] = useState<ConsentForm | null>(null)
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [exportError, setExportError] = useState('')
+  const [schoolForm, setSchoolForm] = useState<SchoolReferralData | null>(null)
   const formButtonRef = useRef<HTMLButtonElement | null>(null)
   const pupilListRef = useRef<HTMLUListElement>(null)
   const search = pupilSearch.trim().toLocaleLowerCase('he')
@@ -180,6 +242,9 @@ export default function ConsentFormsPage() {
     setGeneratedLink('')
     setNotice('')
     setSelected(null)
+    setSecondLink('')
+    setSecondLinkNotice('')
+    setSchoolForm(null)
     setLoading(!!id)
     setError('')
   }
@@ -199,10 +264,12 @@ export default function ConsentFormsPage() {
   }
 
   async function generateLink() {
+    if (formType === 'school-therapy-referral') return
     if (!isSecureFormConnection()) {
       setError('אפשר ליצור קישור להורים רק מאתר מאובטח (HTTPS).')
       return
     }
+
     setBusy(true)
     setError('')
     setNotice('')
@@ -219,12 +286,65 @@ export default function ConsentFormsPage() {
     }
   }
 
+  async function submitSchoolForm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!schoolForm || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      await makeSchoolReferralPdf(schoolForm)
+      await saveSchoolReferral(pupilId, schoolForm)
+      setSchoolForm(null)
+      setNotice('הטופס נשמר בהצלחה.')
+      try {
+        setSummaries(await listConsents(pupilId))
+      } catch {
+        setError('הטופס נשמר, אך טעינת רשימת הטפסים נכשלה. ניתן לרענן אותה.')
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'שגיאה בשמירת הטופס')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(generatedLink)
       setNotice('הקישור הועתק. אפשר לשלוח אותו להורים.')
     } catch {
       setError('לא ניתן להעתיק אוטומטית. אפשר לסמן ולהעתיק את הקישור מהשדה.')
+    }
+  }
+
+  async function generateSecondLink() {
+    if (!selected || selected.form_type === 'school-therapy-referral') return
+    if (!isSecureFormConnection()) {
+      setExportError('אפשר ליצור קישור להורים רק מאתר מאובטח (HTTPS).')
+      return
+    }
+    setBusy(true)
+    setExportError('')
+    setSecondLinkNotice('')
+    setSecondLink('')
+    try {
+      const link = await createSecondSignatureLink(selected.id)
+      const { token, ...metadata } = link
+      setLinks(previous => [metadata, ...previous])
+      setSecondLink(`${window.location.origin}/forms/fill#${token}`)
+    } catch (err) {
+      setExportError(err instanceof Error ? err.message : 'שגיאה ביצירת הקישור')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function copySecondLink() {
+    try {
+      await navigator.clipboard.writeText(secondLink)
+      setSecondLinkNotice('הקישור הועתק. יש לשלוח אותו רק להורה השני.')
+    } catch {
+      setExportError('לא ניתן להעתיק אוטומטית. אפשר לסמן ולהעתיק את הקישור מהשדה.')
     }
   }
 
@@ -262,6 +382,8 @@ export default function ConsentFormsPage() {
     setBusy(true)
     setError('')
     setExportError('')
+    setSecondLink('')
+    setSecondLinkNotice('')
     try {
       const form = await getConsent(id)
       setSelected(form)
@@ -274,6 +396,8 @@ export default function ConsentFormsPage() {
 
   function closeForm() {
     setSelected(null)
+    setSecondLink('')
+    setSecondLinkNotice('')
     requestAnimationFrame(() => {
       if (formButtonRef.current?.isConnected) formButtonRef.current.focus()
     })
@@ -285,7 +409,8 @@ export default function ConsentFormsPage() {
     setExportError('')
     try {
       if (selected.form_type === 'psychological-intervention') await exportConsentPdf(selected.data)
-      else await exportReferralPdf(selected.data)
+      else if (selected.form_type === 'therapy-referral') await exportReferralPdf(selected.data)
+      else downloadSchoolReferralPdf(await makeSchoolReferralPdf(selected.data))
     } catch (err) {
       setExportError(err instanceof Error ? err.message : 'שגיאה ביצירת קובץ ה-PDF')
     } finally {
@@ -299,12 +424,13 @@ export default function ConsentFormsPage() {
       <main className="consent-content">
         <h1>טפסים</h1>
         <label>בחירת טופס
-          <select value={formType} disabled={busy} onChange={event => {
+          <select value={formType} disabled={busy || !!schoolForm} onChange={event => {
             const type = formTypes.find(item => item.id === event.target.value)
             if (type) {
               setFormType(type.id)
               setGeneratedLink('')
               setNotice('')
+              setSchoolForm(null)
             }
           }}>
             {formTypes.map(type => <option key={type.id} value={type.id}>{type.name}</option>)}
@@ -320,7 +446,7 @@ export default function ConsentFormsPage() {
           <input id="pupil-search" type="search" role="combobox" autoComplete="off"
             aria-autocomplete="list" aria-expanded={pupilListOpen} aria-controls={pupilListOpen ? 'pupil-options' : undefined}
             aria-activedescendant={pupilListOpen && activePupilIndex >= 0 ? `pupil-option-${visiblePupils[activePupilIndex]?.id}` : undefined}
-            value={pupilSearch} disabled={busy} placeholder="הקלידו שם תלמיד/ה"
+            value={pupilSearch} disabled={busy || !!schoolForm} placeholder="הקלידו שם תלמיד/ה"
             onFocus={() => setPupilListOpen(true)}
             onClick={() => setPupilListOpen(true)}
             onChange={event => searchPupils(event.target.value)}
@@ -357,7 +483,18 @@ export default function ConsentFormsPage() {
         {error && <p className="form-error" role="alert">{error}</p>}
         {notice && <p role="status">{notice}</p>}
         {pupilId && <>
-          <section className="consent-list">
+          {formType === 'school-therapy-referral' ? <section className="consent-list">
+            {!schoolForm
+              ? <button type="button" disabled={busy || loading || !selectedPupil}
+                  onClick={() => selectedPupil && setSchoolForm(newSchoolReferralData(selectedPupil.name, selectedPupil.className))}>מילוי טופס</button>
+              : <form className="consent-form" onSubmit={submitSchoolForm}>
+                  <fieldset disabled={busy}>
+                    <SchoolReferralFields data={schoolForm} onChange={setSchoolForm} />
+                    <button type="submit">{busy ? 'שומר...' : 'שמירת הטופס'}</button>
+                    <button type="button" onClick={() => setSchoolForm(null)}>ביטול</button>
+                  </fieldset>
+                </form>}
+          </section> : <section className="consent-list">
             <h2>קישור להורים</h2>
             <p>הקישור חד־פעמי ותקף לשבעה ימים. כל מי שמחזיק בקישור יוכל לראות את שם התלמיד וכיתתו ולשלוח את הטופס; יש לשלוח אותו להורים בלבד.</p>
             {['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname) &&
@@ -373,23 +510,27 @@ export default function ConsentFormsPage() {
             <h3>קישורים שנוצרו</h3>
             {loading ? <p>טוען קישורים...</p> : !links.some(link => link.form_type === formType) ? <p>לא נוצרו קישורים לתלמיד/ה.</p> :
               <ul>{links.filter(link => link.form_type === formType).map(link => {
-                const status = { used: 'נשלח', revoked: 'בוטל', expired: 'פג תוקף', pending: 'ממתין לשליחה' }[link.status]
+                const status = { used: 'נשלח', revoked: 'בוטל', expired: 'פג תוקף', pending: 'ממתין לשליחה', superseded: 'הטופס כבר נחתם' }[link.status]
                 return <li key={link.id}>
-                  נוצר {new Date(link.created_at).toLocaleString('he-IL')} — {status} — תוקף עד {new Date(link.expires_at).toLocaleString('he-IL')}
+                  {link.consent_form_id ? 'חתימת הורה נוסף' : 'מילוי טופס חדש'} — נוצר {new Date(link.created_at).toLocaleString('he-IL')} — {status} — תוקף עד {new Date(link.expires_at).toLocaleString('he-IL')}
                   {link.status === 'pending' && <button type="button" disabled={busy} onClick={() => revoke(link.id)}>ביטול קישור</button>}
                 </li>
               })}</ul>}
-          </section>
+          </section>}
           <div className="consent-list">
             <h2>טפסים שהתקבלו</h2>
             <button type="button" disabled={busy || loading} onClick={refresh}>רענון</button>
             {loading ? <p>טוען טפסים...</p> : !summaries.some(item => item.form_type === formType) ? <p>אין טפסים שמורים לתלמיד/ה.</p> :
               <ul>{summaries.filter(item => item.form_type === formType).map(item => <li key={item.id}>
                 <button type="button" disabled={busy} onClick={event => openForm(item.id, event.currentTarget)}>הצגת טופס מתאריך {item.date} (נשמר {new Date(item.created_at).toLocaleString('he-IL')})</button>
+                {item.form_type !== 'school-therapy-referral' && (item.has_mother_signature !== item.has_father_signature
+                  ? <span> — {item.requires_both ? 'ממתין לחתימת ההורה השני' : 'חתום בידי הורה אחד'}</span>
+                  : item.has_mother_signature && item.has_father_signature ? <span> — חתום בידי שני ההורים</span> : null)}
               </li>)}</ul>}
           </div>
           {selected && <ConsentDialog selected={selected} busy={busy} error={exportError}
-            onClose={closeForm} onExport={exportPdf} />}
+            secondLink={secondLink} secondLinkNotice={secondLinkNotice} onCreateSecondLink={generateSecondLink}
+            onCopySecondLink={copySecondLink} onClose={closeForm} onExport={exportPdf} />}
         </>}
       </main>
     </div>

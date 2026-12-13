@@ -1,0 +1,45 @@
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { PGlite } = require('@electric-sql/pglite')
+
+test('a version 8 database adds the second-signature link fields on startup', async () => {
+  const db = new PGlite()
+  await db.exec(`
+    CREATE TABLE app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    INSERT INTO app_meta VALUES ('schema_version', '8');
+    CREATE TABLE form_links (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(), token_hash TEXT NOT NULL UNIQUE,
+      form_type TEXT NOT NULL, pupil_id UUID NOT NULL, pupil_name TEXT NOT NULL,
+      class_name TEXT NOT NULL, created_by INTEGER, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      expires_at TIMESTAMPTZ NOT NULL, used_at TIMESTAMPTZ, revoked_at TIMESTAMPTZ
+    );
+  `)
+  const dbPath = require.resolve('../dist/db.js')
+  require.cache[dbPath] = {
+    id: dbPath, filename: dbPath, loaded: true,
+    exports: { __esModule: true, default: async (parts, ...values) => {
+      let query = parts[0]
+      for (let i = 0; i < values.length; i++) query += `$${i + 1}` + parts[i + 1]
+      return (await db.query(query, values)).rows
+    } }
+  }
+  process.env.VERCEL = '1'
+  const app = require('../dist/app.js').default
+  const server = await new Promise(resolve => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener))
+  })
+  try {
+    const address = server.address()
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/public-forms/open`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: '' })
+    })
+    assert.equal(response.status, 410)
+    const columns = await db.query("SELECT column_name FROM information_schema.columns WHERE table_name = 'form_links' AND column_name IN ('consent_form_id', 'signature_field')")
+    assert.deepEqual(columns.rows.map(row => row.column_name).sort(), ['consent_form_id', 'signature_field'])
+    const version = await db.query("SELECT value FROM app_meta WHERE key = 'schema_version'")
+    assert.equal(version.rows[0].value, '9')
+  } finally {
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
+    await db.close()
+  }
+})

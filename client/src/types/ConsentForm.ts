@@ -1,4 +1,5 @@
 import type { ReferralData } from '../utils/referralFields'
+import type { SchoolReferralData } from '../utils/schoolReferralFields'
 
 export type ConsentData = {
   date: string
@@ -31,6 +32,12 @@ export type ConsentForm = {
   created_at: string
   form_type: 'therapy-referral'
   data: ReferralData
+} | {
+  id: string
+  pupil_id: string
+  created_at: string
+  form_type: 'school-therapy-referral'
+  data: SchoolReferralData
 }
 
 export type ConsentSummary = {
@@ -39,4 +46,7 @@ export type ConsentSummary = {
   created_at: string
   date: string
   form_type: ConsentForm['form_type']
+  has_mother_signature: boolean
+  has_father_signature: boolean
+  requires_both: boolean | null
 }

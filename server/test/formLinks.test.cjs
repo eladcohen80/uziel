@@ -29,7 +29,7 @@ require.cache[dbPath] = {
       const { token_hash, pupil_name, class_name, created_by, ...metadata } = link
       return [{ ...metadata, status: 'pending' }]
     }
-    if (text.includes('SELECT form_type, pupil_name, class_name FROM form_links')) {
+    if (text.includes('SELECT l.form_type, l.pupil_name, l.class_name')) {
       if (!link || link.token_hash !== values[0] || link.used_at || link.revoked_at || Date.parse(link.expires_at) <= Date.now()) return []
       return [{ form_type: link.form_type, pupil_name: link.pupil_name, class_name: link.class_name }]
     }
@@ -149,6 +149,7 @@ test('expired or revoked links cannot be opened or submitted', async () => {
 
 test('rejects empty, malformed and oversized-dimension signatures', () => {
   assert.equal(validConsentData(consent()), true)
+  assert.equal(validConsentData({ ...consent(), fatherName: 'אב' }), true)
   assert.equal(validConsentData({ ...consent(), motherSignature: signature(false) }), false)
   assert.equal(validConsentData({ ...consent(), motherSignature: 'data:image/png;base64,AAAA' }), false)
   assert.equal(validConsentData({ ...consent(), birthDate: '2026-02-30' }), false)

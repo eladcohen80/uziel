@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { Request, Response } from 'express'
 import sql from '../db'
 import { AuthRequest } from '../middleware/authMiddleware'
-import { consentFields, validConsentData } from './consentController'
+import { consentFields, validConsentData, validSignature } from './consentController'
 import { cleanReferralData, validReferralData } from './referralValidation'
 
 const formType = 'psychological-intervention'
@@ -47,6 +47,38 @@ export async function createFormLink(req: AuthRequest, res: Response) {
     }
 }
 
+export async function createSecondSignatureLink(req: AuthRequest, res: Response) {
+    const cls = allowedClass(req)
+    if (cls === undefined) return res.status(403).json({ error: 'המשתמש אינו משויך לכיתה' })
+    const { form_id } = req.body ?? {}
+    if (typeof form_id !== 'string' || !uuid.test(form_id)) {
+        return res.status(400).json({ error: 'מזהה טופס לא תקין' })
+    }
+    const token = randomBytes(32).toString('base64url')
+    try {
+        const rows = await sql`INSERT INTO form_links
+            (token_hash, form_type, pupil_id, pupil_name, class_name, created_by, expires_at, consent_form_id, signature_field)
+            SELECT ${tokenHash(token)}, c.form_type, c.pupil_id, c.data->>'pupilName', c.data->>'className',
+                ${req.user!.user_id}, now() + interval '7 days', c.id,
+                CASE WHEN c.data->>'motherSignature' = '' THEN 'motherSignature' ELSE 'fatherSignature' END
+            FROM consent_forms c JOIN pupils_view p ON p.id = c.pupil_id
+            WHERE c.id = ${form_id} AND c.form_type IN ('psychological-intervention', 'therapy-referral')
+                AND (${cls}::text IS NULL OR p.class_name = ${cls}::text)
+                AND jsonb_typeof(c.data->'motherSignature') = 'string'
+                AND jsonb_typeof(c.data->'fatherSignature') = 'string'
+                AND ((c.data->>'motherSignature' = '' AND c.data->>'fatherSignature' <> '')
+                    OR (c.data->>'fatherSignature' = '' AND c.data->>'motherSignature' <> ''))
+            RETURNING id, form_type, pupil_id, created_at, expires_at, used_at, revoked_at,
+                consent_form_id, signature_field, 'pending' AS status`
+        if (!rows.length) return res.status(404).json({ error: 'הטופס לא נמצא או שלא חסרה בו חתימה אחת' })
+        res.setHeader('Cache-Control', 'no-store')
+        return res.status(201).json({ ...rows[0], token })
+    } catch (error) {
+        console.error('Failed to create second signature link', error)
+        return res.status(500).json({ error: 'שגיאה ביצירת הקישור לחתימה נוספת' })
+    }
+}
+
 export async function getPupilFormLinks(req: AuthRequest, res: Response) {
     const cls = allowedClass(req)
     if (cls === undefined) return res.status(403).json({ error: 'המשתמש אינו משויך לכיתה' })
@@ -54,11 +86,14 @@ export async function getPupilFormLinks(req: AuthRequest, res: Response) {
     if (typeof pupilId !== 'string' || !uuid.test(pupilId)) return res.status(400).json({ error: 'מזהה תלמיד לא תקין' })
     try {
         const rows = await sql`SELECT l.id, l.form_type, l.pupil_id, l.created_at, l.expires_at, l.used_at, l.revoked_at,
+            l.consent_form_id, l.signature_field,
             CASE WHEN l.used_at IS NOT NULL THEN 'used'
                 WHEN l.revoked_at IS NOT NULL THEN 'revoked'
                 WHEN l.expires_at <= now() THEN 'expired'
+                WHEN l.consent_form_id IS NOT NULL AND COALESCE(c.data->>l.signature_field, '') <> '' THEN 'superseded'
                 ELSE 'pending' END AS status
             FROM form_links l JOIN pupils_view p ON p.id = l.pupil_id
+            LEFT JOIN consent_forms c ON c.id = l.consent_form_id
             WHERE l.pupil_id = ${pupilId} AND (${cls}::text IS NULL OR p.class_name = ${cls}::text)
             ORDER BY l.created_at DESC`
         res.setHeader('Cache-Control', 'no-store')
@@ -91,11 +126,23 @@ export async function openPublicForm(req: Request, res: Response) {
     const token = req.body?.token
     if (typeof token !== 'string' || !tokenPattern.test(token)) return invalidLink(res)
     try {
-        const rows = await sql`SELECT form_type, pupil_name, class_name FROM form_links
-            WHERE token_hash = ${tokenHash(token)} AND form_type IN ('psychological-intervention', 'therapy-referral')
-            AND used_at IS NULL AND revoked_at IS NULL AND expires_at > now()`
+        const rows = await sql`SELECT l.form_type, l.pupil_name, l.class_name, l.consent_form_id, l.signature_field, c.data
+            FROM form_links l LEFT JOIN consent_forms c ON c.id = l.consent_form_id
+            WHERE l.token_hash = ${tokenHash(token)} AND l.form_type IN ('psychological-intervention', 'therapy-referral')
+            AND l.used_at IS NULL AND l.revoked_at IS NULL AND l.expires_at > now()
+            AND (l.consent_form_id IS NULL OR (
+                l.signature_field IN ('motherSignature', 'fatherSignature')
+                AND c.form_type = l.form_type AND c.pupil_id = l.pupil_id
+                AND c.data->>l.signature_field = ''
+                AND c.data->>(CASE WHEN l.signature_field = 'motherSignature' THEN 'fatherSignature' ELSE 'motherSignature' END) <> ''
+            ))`
         if (!rows.length) return invalidLink(res)
-        return res.json(rows[0])
+        const row = rows[0]
+        if (row.consent_form_id) {
+            return res.json({ form_type: row.form_type, pupil_name: row.pupil_name, class_name: row.class_name,
+                mode: 'second-signature', signature_field: row.signature_field, data: row.data })
+        }
+        return res.json({ form_type: row.form_type, pupil_name: row.pupil_name, class_name: row.class_name })
     } catch (error) {
         console.error('Failed to open public form', error)
         return res.status(500).json({ error: 'שגיאה בטעינת הטופס. נסו שוב מאוחר יותר.' })
@@ -118,6 +165,7 @@ export async function submitPublicForm(req: Request, res: Response) {
         const rows = await sql`WITH consumed AS (
             UPDATE form_links SET used_at = now()
             WHERE token_hash = ${tokenHash(token)} AND form_type = ${requestedType}
+                AND consent_form_id IS NULL
                 AND used_at IS NULL AND revoked_at IS NULL AND expires_at > now()
                 AND pupil_name = ${data.pupilName} AND class_name = ${data.className}
             RETURNING pupil_id
@@ -130,5 +178,38 @@ export async function submitPublicForm(req: Request, res: Response) {
     } catch (error) {
         console.error('Failed to submit public form', error)
         return res.status(500).json({ error: 'שגיאה בשליחת הטופס. נסו שוב.' })
+    }
+}
+
+export async function submitSecondSignature(req: Request, res: Response) {
+    const { token, signature } = req.body ?? {}
+    if (typeof token !== 'string' || !tokenPattern.test(token)) return invalidLink(res)
+    if (typeof signature !== 'string' || !signature || !validSignature(signature)) {
+        return res.status(400).json({ error: 'יש לצרף חתימה תקינה' })
+    }
+    try {
+        const rows = await sql`WITH consumed AS (
+            UPDATE form_links SET used_at = now()
+            WHERE token_hash = ${tokenHash(token)} AND consent_form_id IS NOT NULL
+                AND signature_field IN ('motherSignature', 'fatherSignature')
+                AND form_type IN ('psychological-intervention', 'therapy-referral')
+                AND used_at IS NULL AND revoked_at IS NULL AND expires_at > now()
+            RETURNING consent_form_id, signature_field, form_type, pupil_id
+        ), signed AS (
+            UPDATE consent_forms c
+            SET data = jsonb_set(c.data, ARRAY[consumed.signature_field], to_jsonb(${signature}::text), false)
+            FROM consumed
+            WHERE c.id = consumed.consent_form_id AND c.pupil_id = consumed.pupil_id
+                AND c.form_type = consumed.form_type
+                AND c.data->>consumed.signature_field = ''
+                AND c.data->>(CASE WHEN consumed.signature_field = 'motherSignature' THEN 'fatherSignature' ELSE 'motherSignature' END) <> ''
+            RETURNING c.id
+        )
+        SELECT id FROM signed`
+        if (!rows.length) return invalidLink(res)
+        return res.status(201).json({ message: 'החתימה נוספה בהצלחה' })
+    } catch (error) {
+        console.error('Failed to add second signature', error)
+        return res.status(500).json({ error: 'שגיאה בשמירת החתימה. נסו שוב.' })
     }
 }

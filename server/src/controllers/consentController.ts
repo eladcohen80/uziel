@@ -53,8 +53,8 @@ export function validConsentData(value: unknown): value is ConsentData {
     if (d.familyStatusOther.length > 250 || d.motherName.length > 250 || d.fatherName.length > 250) return false
     if (!validDate(d.date) || !validDate(d.birthDate)) return false
     if (!validSignature(d.motherSignature) || !validSignature(d.fatherSignature)) return false
-    if (Boolean(d.motherName.trim()) !== Boolean(d.motherSignature) ||
-        Boolean(d.fatherName.trim()) !== Boolean(d.fatherSignature)) return false
+    if ((d.motherSignature && !d.motherName.trim()) ||
+        (d.fatherSignature && !d.fatherName.trim())) return false
     return Boolean(d.motherSignature || d.fatherSignature)
 }
 
@@ -64,7 +64,10 @@ export async function getPupilConsents(req: AuthRequest, res: Response) {
     const { pupilId } = req.params
     if (typeof pupilId !== 'string' || !uuid.test(pupilId)) return res.status(400).json({ error: 'מזהה תלמיד לא תקין' })
     try {
-        const rows = await sql`SELECT c.id, c.pupil_id, c.created_at, c.form_type, c.data->>'date' AS date
+        const rows = await sql`SELECT c.id, c.pupil_id, c.created_at, c.form_type, c.data->>'date' AS date,
+            COALESCE(c.data->>'motherSignature', '') <> '' AS has_mother_signature,
+            COALESCE(c.data->>'fatherSignature', '') <> '' AS has_father_signature,
+            (c.form_type = 'therapy-referral' AND c.data->>'familyStatus' = 'גרושים') AS requires_both
             FROM consent_forms c JOIN pupils_view p ON p.id = c.pupil_id
             WHERE c.pupil_id = ${pupilId} AND (${cls}::text IS NULL OR p.class_name = ${cls}::text)
             ORDER BY c.created_at DESC`
@@ -91,6 +94,47 @@ export async function getConsent(req: AuthRequest, res: Response) {
     } catch (error) {
         console.error('Failed to fetch consent form', error)
         return res.status(500).json({ error: 'שגיאה בטעינת הטופס' })
+    }
+}
+
+export async function createSchoolReferral(req: AuthRequest, res: Response) {
+    const cls = allowedClass(req)
+    if (cls === undefined) return res.status(403).json({ error: 'המשתמש אינו משויך לכיתה' })
+    const { pupil_id, data } = req.body ?? {}
+    if (typeof pupil_id !== 'string' || !uuid.test(pupil_id) || !data || typeof data !== 'object' ||
+        typeof data.date !== 'string' || !validDate(data.date) ||
+        typeof data.otherBehavior !== 'string' || data.otherBehavior.length > 100 ||
+        typeof data.signature !== 'string' || !validSignature(data.signature) ||
+        !Array.isArray(data.personal) || data.personal.length !== 18 ||
+        !Array.isArray(data.answers) || data.answers.length !== 26 ||
+        !Array.isArray(data.ratings) || data.ratings.length !== 18 ||
+        !Array.isArray(data.notes) || data.notes.length !== 18 ||
+        !data.personal.every((value: unknown) => typeof value === 'string' && value.length <= 250) ||
+        !data.answers.every((value: unknown) => typeof value === 'string' && value.length <= 2500) ||
+        !data.notes.every((value: unknown) => typeof value === 'string' && value.length <= 250) ||
+        !data.ratings.every((value: unknown) => typeof value === 'string' && ['', '1', '2', '3', '4', '5', '6', '7'].includes(value)) ||
+        !['', 'ז', 'נ'].includes(data.personal[5]) ||
+        !['', 'כן', 'לא'].includes(data.answers[11]) ||
+        !['', 'רמת כיתה', 'מעל רמת כיתה', 'מתחת לרמת כיתה', 'משמעותית מתחת לרמת כיתה'].includes(data.answers[20]) ||
+        [2, 4].some(index => data.personal[index] && !validDate(data.personal[index]))) {
+        return res.status(400).json({ error: 'יש למלא פרטים תקינים בטופס' })
+    }
+    const clean = {
+        date: data.date, personal: data.personal, answers: data.answers, ratings: data.ratings,
+        notes: data.notes, otherBehavior: data.otherBehavior, signature: data.signature
+    }
+    try {
+        const rows = await sql`INSERT INTO consent_forms (pupil_id, form_type, data)
+            SELECT id, 'school-therapy-referral',
+                ${JSON.stringify(clean)}::jsonb || jsonb_build_object('pupilName', name, 'className', class_name)
+            FROM pupils_view
+            WHERE id = ${pupil_id} AND (${cls}::text IS NULL OR class_name = ${cls}::text)
+            RETURNING id`
+        if (!rows.length) return res.status(404).json({ error: 'התלמיד לא נמצא' })
+        return res.status(201).json({ id: rows[0].id })
+    } catch (error) {
+        console.error('Failed to save school referral', error)
+        return res.status(500).json({ error: 'שגיאה בשמירת הטופס' })
     }
 }
 

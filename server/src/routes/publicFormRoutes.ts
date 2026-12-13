@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { openPublicForm, submitPublicForm } from '../controllers/formLinkController'
+import { openPublicForm, submitPublicForm, submitSecondSignature } from '../controllers/formLinkController'
 
 const router = Router()
 router.use((_req, res, next) => {
@@ -9,4 +9,5 @@ router.use((_req, res, next) => {
 })
 router.post('/open', openPublicForm)
 router.post('/submit', submitPublicForm)
+router.post('/submit-signature', submitSecondSignature)
 export default router
