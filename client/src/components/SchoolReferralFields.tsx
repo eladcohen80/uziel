@@ -37,7 +37,7 @@ export default function SchoolReferralFields({ data, onChange }: { data: SchoolR
     </label>)}
     {[schoolBehaviors, schoolAbilities].map((group, groupIndex) => <section key={groupIndex}>
       <h2>{groupIndex === 0 ? 'תופעות והתנהגויות' : 'תפקוד ביחס לבני הגיל'}</h2>
-      <p>דירוג מ־1 עד 7; אפשר להשאיר ללא דירוג.</p>
+      <p>דירוג מ־1 (בכלל לא) עד 7 (מאפיין ביותר); אפשר להשאיר ללא דירוג.</p>
       {group.map((label, i) => {
         const index = i + (groupIndex ? schoolBehaviors.length : 0)
         return <fieldset key={label}>
