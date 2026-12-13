@@ -40,7 +40,7 @@ export default function SchoolReferralFields({ data, onChange }: { data: SchoolR
       <p>דירוג מ־1 (בכלל לא) עד 7 (מאפיין ביותר); אפשר להשאיר ללא דירוג.</p>
       {group.map((label, i) => {
         const index = i + (groupIndex ? schoolBehaviors.length : 0)
-        return <fieldset key={label}>
+        return <fieldset className="school-rating-question" key={label}>
           <legend>{label}</legend>
           {index === schoolBehaviors.length - 1 && <label>פירוט אחר
             <input maxLength={100} value={data.otherBehavior} onChange={event => change({ otherBehavior: event.target.value })} />
