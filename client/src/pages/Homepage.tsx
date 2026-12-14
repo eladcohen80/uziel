@@ -7,7 +7,7 @@ export default function Homepage() {
     <div className="page home-page">
       <Navbar />
       <h1>מיפוי מענים לתלמידים</h1>
-      <h2 className="home-subtitle">בי"ס עוזיאל - קירית שמונה</h2>
+      <h2 className="home-subtitle">בי"ס עוזיאל - קרית שמונה</h2>
       <p className="subtitle">
         ברוכים הבאים למערכת מיפוי המענים לתלמידים.
         <br />
