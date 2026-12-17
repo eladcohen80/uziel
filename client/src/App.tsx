@@ -12,6 +12,7 @@ import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
+import LessonPlansPage from './pages/LessonPlansPage'
 import ProtectedRoute from './components/ProtectedRoute'
 import './App.css'
 import AutoLogoutHandler from './components/AutoLogoutHandler'
@@ -42,6 +43,7 @@ function App() {
       <Route path="/teacherForm/:id" element={<ProtectedRoute adminOnly><TeacherFormPage /></ProtectedRoute>} />
       <Route path="/pupiles" element={<ProtectedRoute><PupilsPage /></ProtectedRoute>} />
       <Route path="/meetings" element={<ProtectedRoute adminOnly><MeetingsPage /></ProtectedRoute>} />
+      <Route path="/lesson-plans" element={<LessonPlansPage />} />
       <Route path="/forms" element={<ConsentFormsPage />} />
       <Route path="/consent-forms" element={<Navigate to="/forms" replace />} />
       <Route path="/pupilForm" element={<ProtectedRoute><PupilFormPage /></ProtectedRoute>} />

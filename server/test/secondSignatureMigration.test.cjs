@@ -2,7 +2,7 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { PGlite } = require('@electric-sql/pglite')
 
-test('a version 8 database adds the second-signature link fields on startup', async () => {
+test('a version 8 database applies current schema migrations on startup', async () => {
   const db = new PGlite()
   await db.exec(`
     CREATE TABLE app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -37,7 +37,12 @@ test('a version 8 database adds the second-signature link fields on startup', as
     const columns = await db.query("SELECT column_name FROM information_schema.columns WHERE table_name = 'form_links' AND column_name IN ('consent_form_id', 'signature_field')")
     assert.deepEqual(columns.rows.map(row => row.column_name).sort(), ['consent_form_id', 'signature_field'])
     const version = await db.query("SELECT value FROM app_meta WHERE key = 'schema_version'")
-    assert.equal(version.rows[0].value, '9')
+    assert.equal(version.rows[0].value, '10')
+    const lessonPlanColumns = await db.query("SELECT column_name FROM information_schema.columns WHERE table_name = 'lesson_plans'")
+    assert.deepEqual(
+      lessonPlanColumns.rows.map(row => row.column_name).sort(),
+      ['class_name', 'file_name', 'file_type', 'file_url', 'id', 'subject', 'uploaded_at', 'uploaded_by', 'uploaded_by_name']
+    )
   } finally {
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
     await db.close()

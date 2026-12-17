@@ -1,0 +1,151 @@
+import React, { useState } from 'react'
+import { authFetch } from '../services/api'
+import { API_BASE } from '../services/config'
+
+interface LessonFileUploadProps {
+  onUploadSuccess: (fileData: { fileUrl: string; fileName: string; fileType: string }) => void
+  onUploadStateChange?: (isUploading: boolean) => void
+}
+
+interface CloudinarySignature {
+  signature: string
+  timestamp: number
+  folder: string
+  uploadPreset: string
+  cloudName: string
+  apiKey: string
+}
+
+interface CloudinaryUploadResponse {
+  secure_url?: string
+  error?: {
+    message?: string
+  }
+}
+
+const MAX_FILE_SIZE = 10 * 1024 * 1024
+const ALLOWED_EXTENSIONS = ['.ppt', '.pptx', '.doc', '.docx', '.pdf']
+
+export const LessonFileUpload: React.FC<LessonFileUploadProps> = ({
+  onUploadSuccess,
+  onUploadStateChange,
+}) => {
+  const [isUploading, setIsUploading] = useState(false)
+  const [errorMessage, setErrorMessage] = useState('')
+  const [uploadedFileName, setUploadedFileName] = useState('')
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.currentTarget
+    const file = input.files?.[0]
+    if (!file) return
+
+    const fileExtension = file.name.slice(file.name.lastIndexOf('.')).toLowerCase()
+    if (!ALLOWED_EXTENSIONS.includes(fileExtension)) {
+      setErrorMessage('ניתן להעלות רק מצגות, מסמכי וורד או קובצי פי-די-אף.')
+      input.value = ''
+      return
+    }
+
+    if (file.size > MAX_FILE_SIZE) {
+      setErrorMessage('גודל הקובץ חייב להיות עד 10 מגה-בייט.')
+      input.value = ''
+      return
+    }
+
+    setErrorMessage('')
+    setIsUploading(true)
+    onUploadStateChange?.(true)
+
+    try {
+      const signatureResponse = await authFetch(`${API_BASE}/api/lesson-plans/upload-signature`)
+      if (!signatureResponse.ok) {
+        throw new Error(
+          signatureResponse.status === 401 || signatureResponse.status === 403
+            ? 'אין הרשאה להעלאת קובץ.'
+            : 'לא ניתן לקבל אישור להעלאת קובץ.'
+        )
+      }
+
+      const signatureData: CloudinarySignature = await signatureResponse.json()
+      if (
+        !signatureData.signature ||
+        !signatureData.timestamp ||
+        !signatureData.folder ||
+        signatureData.uploadPreset !== 'uziel_preset' ||
+        !signatureData.cloudName ||
+        !signatureData.apiKey
+      ) {
+        throw new Error('שרת החתימה לא מעודכן. יש לפרוס מחדש גם את השרת.')
+      }
+
+      const formData = new FormData()
+      formData.append('file', file)
+      formData.append('api_key', signatureData.apiKey)
+      formData.append('timestamp', signatureData.timestamp.toString())
+      formData.append('signature', signatureData.signature)
+      formData.append('folder', signatureData.folder)
+      formData.append('upload_preset', signatureData.uploadPreset)
+
+      const cloudinaryResponse = await fetch(
+        `https://api.cloudinary.com/v1_1/${signatureData.cloudName}/raw/upload`,
+        { method: 'POST', body: formData }
+      )
+
+      const cloudinaryData: CloudinaryUploadResponse = await cloudinaryResponse.json()
+
+      if (!cloudinaryResponse.ok) {
+        const message = cloudinaryData.error?.message
+        throw new Error(
+          message
+            ? `שגיאה בשרת האחסון: ${message}`
+            : `העלאת הקובץ נכשלה (שגיאה ${cloudinaryResponse.status}).`
+        )
+      }
+
+      if (!cloudinaryData.secure_url) {
+        throw new Error('לא התקבלה כתובת לקובץ.')
+      }
+
+      setUploadedFileName(file.name)
+      onUploadSuccess({
+        fileUrl: cloudinaryData.secure_url,
+        fileName: file.name,
+        fileType: fileExtension.replace('.', ''),
+      })
+    } catch (error) {
+      console.error('Lesson file upload failed', error)
+      setErrorMessage(error instanceof Error ? error.message : 'שגיאה בהעלאת הקובץ.')
+    } finally {
+      setIsUploading(false)
+      onUploadStateChange?.(false)
+      input.value = ''
+    }
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+      <label style={{ cursor: 'pointer', color: '#2563eb', textDecoration: 'underline' }}>
+        {isUploading ? 'מעלה קובץ...' : 'בחר מצגת או מסמך'}
+        <input
+          type="file"
+          accept=".ppt,.pptx,.doc,.docx,.pdf"
+          onChange={handleFileChange}
+          disabled={isUploading}
+          style={{ display: 'none' }}
+        />
+      </label>
+
+      {uploadedFileName && (
+        <span style={{ color: '#16a34a', fontSize: '0.9rem' }}>
+          הועלה בהצלחה: {uploadedFileName}
+        </span>
+      )}
+
+      {errorMessage && (
+        <span role="alert" style={{ color: '#dc2626', fontSize: '0.9rem' }}>
+          {errorMessage}
+        </span>
+      )}
+    </div>
+  )
+}

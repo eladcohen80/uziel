@@ -8,6 +8,7 @@ import cloudinaryRoutes from './routes/cloudinaryRoutes'
 import consentRoutes from './routes/consentRoutes'
 import formLinkRoutes from './routes/formLinkRoutes'
 import publicFormRoutes from './routes/publicFormRoutes'
+import lessonPlanRoutes from './routes/lessonPlanRoutes'
 
 const app = express()
 app.use('/api/consent-forms', express.json({ limit: '1mb' }))
@@ -54,6 +55,7 @@ app.use('/api/meetings', meetingRoutes)
 app.use('/api/consent-forms', consentRoutes)
 app.use('/api/form-links', formLinkRoutes)
 app.use('/api/public-forms', publicFormRoutes)
+app.use('/api/lesson-plans', lessonPlanRoutes)
 app.use('/api', cloudinaryRoutes)
 
 // מתעלם משגיאות "כבר קיים" - קורה כשכמה serverless functions מאתחלות את מסד הנתונים במקביל ב-Vercel
@@ -87,7 +89,7 @@ async function initDbWithRetry(attempts = 3) {
 // כדי למנוע התנגשויות קטלוג כשכמה serverless functions עולים במקביל ב-Vercel
 // 2 = הרשאות אנשי צוות: עמודת role ב-teachers (user/superuser/admin)
 // 3 = טבלת meetings: פגישות של תלמידים
-const SCHEMA_VERSION = 9
+const SCHEMA_VERSION = 10
 
 async function initDb() {
     await sql`
@@ -202,6 +204,19 @@ async function initDb() {
             expires_at TIMESTAMPTZ NOT NULL,
             used_at TIMESTAMPTZ,
             revoked_at TIMESTAMPTZ
+        )
+    `
+    await sql`
+        CREATE TABLE IF NOT EXISTS lesson_plans (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            subject TEXT NOT NULL,
+            class_name TEXT NOT NULL,
+            file_url TEXT NOT NULL,
+            file_name TEXT NOT NULL,
+            file_type TEXT NOT NULL,
+            uploaded_by INTEGER REFERENCES users(user_id) ON DELETE SET NULL,
+            uploaded_by_name TEXT NOT NULL,
+            uploaded_at TIMESTAMPTZ NOT NULL DEFAULT now()
         )
     `
     await sql`ALTER TABLE consent_forms ADD COLUMN IF NOT EXISTS form_type TEXT NOT NULL DEFAULT 'psychological-intervention'`

@@ -447,6 +447,55 @@ body::before {
   color: var(--primary);
 }
 
+.form.lesson-plan-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  max-width: 440px;
+  box-sizing: border-box;
+  margin-inline: 0;
+  margin-bottom: 20px;
+  padding: 14px 16px;
+  gap: 10px 12px;
+}
+
+.lesson-plan-add-button {
+  margin-bottom: 16px;
+}
+
+.page-add-button {
+  align-self: flex-start;
+  width: auto;
+  margin-bottom: 12px;
+}
+
+.lesson-plan-form > h2,
+.lesson-plan-form > div,
+.lesson-plan-form > .form-error,
+.lesson-plan-form > button {
+  grid-column: 1 / -1;
+}
+
+.lesson-plan-form > h2 {
+  margin: 0;
+}
+
+.lesson-plan-file-label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.lesson-plans-table a {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 500px) {
+  .form.lesson-plan-form {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Buttons */
 button {
   padding: 9px 18px;
