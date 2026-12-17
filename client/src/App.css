@@ -438,6 +438,7 @@ body::before {
 
   .navbar-actions > .export-excel {
     width: 100%;
+    justify-content: flex-start;
   }
 
   .navbar-links a,
