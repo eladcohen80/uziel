@@ -149,11 +149,17 @@ body::before {
 
 /* Navbar */
 .navbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  width: min(100%, 1552px);
+  box-sizing: border-box;
   margin: 16px 0 12px;
+  margin-inline: auto;
   padding: 10px 16px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -320,6 +326,7 @@ body::before {
   /* במובייל הנאבאר הסגור נשאר בשורה אחת כדי לפנות מקום לתוכן העמוד */
   .navbar {
     margin: 6px 0 5px;
+    width: 100%;
     padding: 4px 8px;
   }
 
