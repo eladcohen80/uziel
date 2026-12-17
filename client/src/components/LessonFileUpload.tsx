@@ -14,6 +14,7 @@ interface CloudinarySignature {
   uploadPreset: string
   cloudName: string
   apiKey: string
+  error?: string
 }
 
 interface CloudinaryUploadResponse {
@@ -58,17 +59,19 @@ export const LessonFileUpload: React.FC<LessonFileUploadProps> = ({
 
     try {
       const signatureResponse = await authFetch(`${API_BASE}/api/lesson-plans/upload-signature`)
+      const signatureData: CloudinarySignature | null = await signatureResponse.json().catch(() => null)
       if (!signatureResponse.ok) {
-        throw new Error(
-          signatureResponse.status === 401 || signatureResponse.status === 403
-            ? 'אין הרשאה להעלאת קובץ.'
-            : 'לא ניתן לקבל אישור להעלאת קובץ.'
-        )
+        if (signatureResponse.status === 401 || signatureResponse.status === 403) {
+          throw new Error('אין הרשאה להעלאת קובץ.')
+        }
+        if (signatureResponse.status === 404) {
+          throw new Error('שרת ה-API עדיין לא עודכן לתמיכה בהעלאת מערכי שיעור. יש לפרוס מחדש את השרת.')
+        }
+        throw new Error(signatureData?.error || 'לא ניתן לקבל אישור להעלאת קובץ.')
       }
 
-      const signatureData: CloudinarySignature = await signatureResponse.json()
       if (
-        !signatureData.signature ||
+        !signatureData?.signature ||
         !signatureData.timestamp ||
         !signatureData.folder ||
         signatureData.uploadPreset !== 'uziel_preset' ||
