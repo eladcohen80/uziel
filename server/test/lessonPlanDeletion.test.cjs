@@ -1,0 +1,143 @@
+const { test, before, after } = require('node:test')
+const assert = require('node:assert/strict')
+const express = require('express')
+const jwt = require('jsonwebtoken')
+const { PGlite } = require('@electric-sql/pglite')
+
+process.env.JWT_SECRET = 'lesson-plan-test-secret'
+process.env.CLOUDINARY_CLOUD_NAME = 'test-cloud'
+process.env.CLOUDINARY_API_KEY = 'test-key'
+process.env.CLOUDINARY_API_SECRET = 'test-cloudinary-secret'
+
+const db = new PGlite()
+const dbPath = require.resolve('../dist/db.js')
+require.cache[dbPath] = {
+  id: dbPath, filename: dbPath, loaded: true,
+  exports: { __esModule: true, default: async (parts, ...values) => {
+    let query = parts[0]
+    for (let i = 0; i < values.length; i++) query += `$${i + 1}` + parts[i + 1]
+    return (await db.query(query, values)).rows
+  } }
+}
+
+const { cloudinary } = require('../dist/utils/cloudinary.js')
+const lessonPlanRoutes = require('../dist/routes/lessonPlanRoutes.js').default
+const app = express()
+app.use(express.json())
+app.use('/api/lesson-plans', lessonPlanRoutes)
+
+let server
+let baseUrl
+
+function token(userId) {
+  return jwt.sign({ user_id: userId, email: `user${userId}@test.local` }, process.env.JWT_SECRET)
+}
+
+function uploadProof(publicId) {
+  const version = 1234567890
+  const signature = cloudinary.utils.api_sign_request(
+    { public_id: publicId, version },
+    process.env.CLOUDINARY_API_SECRET
+  )
+  return {
+    publicId,
+    cloudinaryVersion: version,
+    cloudinarySignature: signature,
+    fileUrl: `https://res.cloudinary.com/test-cloud/raw/upload/v${version}/${publicId}`
+  }
+}
+
+async function saveLessonPlan(userId, publicId) {
+  const response = await fetch(`${baseUrl}/api/lesson-plans`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token(userId)}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      subject: 'נושא בדיקה',
+      className: 'א1',
+      fileName: 'מערך.pdf',
+      fileType: 'pdf',
+      ...uploadProof(publicId)
+    })
+  })
+  return { response, body: await response.json() }
+}
+
+async function deleteLessonPlan(userId, id) {
+  const response = await fetch(`${baseUrl}/api/lesson-plans/${id}`, {
+    method: 'DELETE',
+    headers: { authorization: `Bearer ${token(userId)}` }
+  })
+  return { response, body: await response.json() }
+}
+
+before(async () => {
+  await db.exec(`
+    CREATE TABLE users (
+      user_id INTEGER PRIMARY KEY, user_name TEXT NOT NULL, role TEXT NOT NULL
+    );
+    CREATE TABLE teachers (user_id INTEGER, grade TEXT);
+    CREATE TABLE lesson_plans (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(), subject TEXT NOT NULL, class_name TEXT NOT NULL,
+      file_url TEXT NOT NULL, file_name TEXT NOT NULL, file_type TEXT NOT NULL, public_id TEXT,
+      uploaded_by INTEGER, uploaded_by_name TEXT NOT NULL, uploaded_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    INSERT INTO users VALUES (1, 'מעלה', 'user'), (2, 'משתמש אחר', 'user'), (3, 'מנהלת', 'admin');
+  `)
+  server = app.listen(0)
+  await new Promise(resolve => server.once('listening', resolve))
+  baseUrl = `http://127.0.0.1:${server.address().port}`
+})
+
+after(async () => {
+  server.close()
+  await db.close()
+})
+
+test('lesson plan upload verifies Cloudinary proof and deletion enforces access and preserves records on failure', async () => {
+  let destroyed
+  const originalDestroy = cloudinary.uploader.destroy
+  cloudinary.uploader.destroy = async (publicId, options) => {
+    destroyed = { publicId, options }
+    return { result: 'error' }
+  }
+  try {
+    const invalidUpload = await fetch(`${baseUrl}/api/lesson-plans`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token(1)}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        subject: 'נושא בדיקה', className: 'א1', fileName: 'מערך.pdf', fileType: 'pdf',
+        ...uploadProof('lesson_plans/forged.pdf'),
+        cloudinarySignature: 'invalid'
+      })
+    })
+    assert.equal(invalidUpload.status, 400)
+
+    const created = await saveLessonPlan(1, 'lesson_plans/owned.pdf')
+    assert.equal(created.response.status, 201)
+    assert.equal(created.body.can_delete, true)
+
+    const forbidden = await deleteLessonPlan(2, created.body.id)
+    assert.equal(forbidden.response.status, 403)
+    assert.equal(destroyed, undefined)
+
+    const failed = await deleteLessonPlan(1, created.body.id)
+    assert.equal(failed.response.status, 502)
+    assert.deepEqual(destroyed, {
+      publicId: 'lesson_plans/owned.pdf',
+      options: { resource_type: 'raw', invalidate: true }
+    })
+    assert.equal((await db.query('SELECT id FROM lesson_plans WHERE id = $1', [created.body.id])).rows.length, 1)
+
+    cloudinary.uploader.destroy = async () => ({ result: 'ok' })
+    const deleted = await deleteLessonPlan(1, created.body.id)
+    assert.equal(deleted.response.status, 200)
+    assert.equal((await db.query('SELECT id FROM lesson_plans WHERE id = $1', [created.body.id])).rows.length, 0)
+
+    const second = await saveLessonPlan(2, 'lesson_plans/admin-delete.pdf')
+    assert.equal(second.response.status, 201)
+    const adminDeleted = await deleteLessonPlan(3, second.body.id)
+    assert.equal(adminDeleted.response.status, 200)
+  } finally {
+    cloudinary.uploader.destroy = originalDestroy
+  }
+})

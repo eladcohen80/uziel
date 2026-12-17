@@ -194,7 +194,9 @@ body::before {
 .navbar-tools {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
+  min-width: 0;
 }
 
 .navbar-tools-title {
@@ -206,26 +208,30 @@ body::before {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  flex: 1;
+}
+
+.navbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .navbar-auth {
-  margin-inline-start: auto;
   display: flex;
   gap: 8px;
 }
 
-/* פקדי הסינון של טבלת התלמידים - מוצגים בנאבאר רק בעמוד התלמידים */
-.navbar-filters {
+/* סינון הכיתה של טבלת התלמידים מוצג רק למנהלים בעמוד התלמידים */
+.navbar-class-filter {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
+  gap: 6px;
+  white-space: nowrap;
 }
 
 /* תיבות הסינון נראות כמו שאר התיבות באפליקציה, ללא השפעה ממצב כהה בטלפון */
 .navbar-search,
-.navbar-filters select {
+.navbar-class-filter select {
   padding: 6px 10px;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -238,11 +244,28 @@ body::before {
 /* בדסקטופ כל האלמנטים בנאבאר מוצגים בשורה אחת */
 @media (min-width: 701px) {
   .navbar,
-  .navbar-menu-panel,
-  .navbar-links,
-  .navbar-filters,
-  .navbar-tools {
+  .navbar-links {
     flex-wrap: nowrap;
+  }
+
+  .navbar-menu-panel {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+    gap: 8px;
+  }
+
+  .navbar-tools {
+    grid-column: 2;
+    justify-self: stretch;
+  }
+
+  .navbar-links {
+    grid-column: 1;
+  }
+
+  .navbar-actions {
+    grid-column: 3;
+    justify-self: end;
   }
 
   /* ריווח צר יותר כדי שהכל ייכנס בשורה אחת */
@@ -256,6 +279,10 @@ body::before {
     width: 160px;
     max-width: 18vw;
     min-width: 60px;
+  }
+
+  .navbar-class-filter select {
+    max-width: 110px;
   }
 }
 
@@ -339,20 +366,11 @@ body::before {
     box-sizing: border-box;
   }
 
-  .navbar-filters {
+  .navbar-class-filter {
     justify-content: space-between;
-    gap: 8px;
   }
 
-  .navbar-filters label {
-    display: flex;
-    flex: 1 1 140px;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-  }
-
-  .navbar-filters select {
+  .navbar-class-filter select {
     flex: 1;
     min-width: 0;
   }
@@ -403,6 +421,16 @@ body::before {
     width: 100%;
     max-width: 480px;
     align-self: center;
+  }
+
+  .navbar-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .navbar-actions > .export-excel {
+    width: 100%;
   }
 
   .navbar-links a,

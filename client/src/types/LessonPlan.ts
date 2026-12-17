@@ -5,6 +5,7 @@ export type LessonPlan = {
   file_url: string
   file_name: string
   file_type: string
+  can_delete: boolean
   uploaded_by: string
   uploaded_at: string
 }
@@ -15,4 +16,7 @@ export type NewLessonPlan = {
   fileUrl: string
   fileName: string
   fileType: string
+  publicId: string
+  cloudinaryVersion: number
+  cloudinarySignature: string
 }

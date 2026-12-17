@@ -51,54 +51,52 @@ export default function Navbar({ searchValue, onSearchChange, searchPlaceholder 
       {/* במובייל דף הבית מוצג לצד ההמבורגר ולא בתוך התפריט */}
       {token && <NavLink to="/" className="navbar-home" onClick={close}>דף הבית</NavLink>}
       <div id="navbar-menu-panel" className={`navbar-menu-panel${open ? ' open' : ''}`}>
-        {(pupilsFilter || onSearchChange || onExport) && (
-          <div className="navbar-tools">
-            <strong className="navbar-tools-title">חיפוש וסינון</strong>
-            {(pupilsFilter || onSearchChange) && (
-              <input
-                type="search"
-                className="navbar-search"
-                value={onSearchChange ? searchValue ?? '' : pupilsFilter?.search ?? ''}
-                onChange={e => {
-                  if (onSearchChange) onSearchChange(e.target.value)
-                  else pupilsFilter?.setSearch(e.target.value)
-                }}
-                placeholder={searchPlaceholder}
-              />
-            )}
-            {(pupilsFilter || onExport) && (
-              <div className="navbar-filters">
-                {pupilsFilter && seesAllClasses && (
-                  <label>
-                    כיתה:
-                    <select value={pupilsFilter.selectedClass} onChange={e => pupilsFilter.setSelectedClass(e.target.value)}>
-                      <option value="">כל הכיתות</option>
-                      {CLASSES.map(className => (
-                        <option key={className} value={className}>{classLabel(className)}</option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-                <span className="export-excel">
-                  <span>יצוא לאקסל</span>
-                  <button type="button" className="export-excel-btn" onClick={() => (onExport ?? pupilsFilter?.exportHandler)?.()} title="יצוא לאקסל" aria-label="יצוא לאקסל">
-                    <ExcelIcon />
-                  </button>
-                </span>
-              </div>
-            )}
-          </div>
-        )}
         <div className="navbar-links">
           {token && (
             <>
               <NavLink to="/" className="navbar-home-desktop" onClick={close}>דף הבית</NavLink>
               <NavLink to="/teachers" onClick={close}>צוות</NavLink>
               <NavLink to="/pupiles" onClick={close}>תלמידים</NavLink>
+              {isAdmin && <NavLink to="/meetings" onClick={close}>פגישות</NavLink>}
               <NavLink to="/forms" onClick={close}>טפסים</NavLink>
               <NavLink to="/lesson-plans" onClick={close}>מערכי שיעור</NavLink>
-              {isAdmin && <NavLink to="/meetings" onClick={close}>פגישות</NavLink>}
             </>
+          )}
+        </div>
+        {(pupilsFilter || onSearchChange) && (
+          <div className="navbar-tools">
+            <strong className="navbar-tools-title">חיפוש וסינון</strong>
+            <input
+              type="search"
+              className="navbar-search"
+              value={onSearchChange ? searchValue ?? '' : pupilsFilter?.search ?? ''}
+              onChange={e => {
+                if (onSearchChange) onSearchChange(e.target.value)
+                else pupilsFilter?.setSearch(e.target.value)
+              }}
+              placeholder={searchPlaceholder}
+            />
+          </div>
+        )}
+        <div className="navbar-actions">
+          {pupilsFilter && seesAllClasses && (
+            <label className="navbar-class-filter">
+              כיתה:
+              <select value={pupilsFilter.selectedClass} onChange={e => pupilsFilter.setSelectedClass(e.target.value)}>
+                <option value="">כל הכיתות</option>
+                {CLASSES.map(className => (
+                  <option key={className} value={className}>{classLabel(className)}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          {(pupilsFilter || onExport) && (
+            <span className="export-excel">
+              <span>יצוא לאקסל</span>
+              <button type="button" className="export-excel-btn" onClick={() => (onExport ?? pupilsFilter?.exportHandler)?.()} title="יצוא לאקסל" aria-label="יצוא לאקסל">
+                <ExcelIcon />
+              </button>
+            </span>
           )}
           {/* כפתור ההתנתקות מוצג רק כשהתפריט פתוח במובייל */}
           <span className="navbar-auth">

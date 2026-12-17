@@ -24,3 +24,11 @@ export async function createLessonPlan(lessonPlan: NewLessonPlan): Promise<Lesso
   }
   return data
 }
+
+export async function deleteLessonPlan(id: string): Promise<void> {
+  const response = await authFetch(`${API_URL}/${id}`, { method: 'DELETE' })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(data.error || 'מחיקת מערך השיעור נכשלה')
+  }
+}

@@ -1,13 +1,16 @@
 import { type FormEvent, useEffect, useMemo, useState } from 'react'
 import Navbar from '../components/Navbar'
 import { LessonFileUpload } from '../components/LessonFileUpload'
-import { createLessonPlan, getLessonPlans } from '../services/lessonPlanService'
+import { createLessonPlan, deleteLessonPlan, getLessonPlans } from '../services/lessonPlanService'
 import type { LessonPlan, NewLessonPlan } from '../types/LessonPlan'
 import SortableTh from '../components/SortableTh'
 import { useTableSort } from '../hooks/useTableSort'
 import { CLASSES, classLabel, classSortIndex } from '../utils/grades'
 
-type UploadedLessonFile = Pick<NewLessonPlan, 'fileUrl' | 'fileName' | 'fileType'>
+type UploadedLessonFile = Pick<
+  NewLessonPlan,
+  'fileUrl' | 'fileName' | 'fileType' | 'publicId' | 'cloudinaryVersion' | 'cloudinarySignature'
+>
 type LessonPlanSortKey = 'subject' | 'class_name' | 'uploaded_at' | 'uploaded_by'
 
 function formatUploadDate(value: string) {
@@ -23,8 +26,10 @@ export default function LessonPlansPage() {
   const [search, setSearch] = useState('')
   const [error, setError] = useState('')
   const [loadError, setLoadError] = useState('')
+  const [deleteError, setDeleteError] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
   const { sortColumn, sortDir, toggleSort } = useTableSort<LessonPlanSortKey>('uploaded_at', 'desc')
 
   const filteredLessonPlans = useMemo(() => {
@@ -83,6 +88,21 @@ export default function LessonPlansPage() {
     }
   }
 
+  async function handleDelete(plan: LessonPlan) {
+    if (!window.confirm(`למחוק את מערך השיעור "${plan.subject}"? הקובץ יימחק לצמיתות.`)) return
+
+    setDeleteError('')
+    setDeletingId(plan.id)
+    try {
+      await deleteLessonPlan(plan.id)
+      setLessonPlans(current => current.filter(item => item.id !== plan.id))
+    } catch (deleteFailure) {
+      setDeleteError(deleteFailure instanceof Error ? deleteFailure.message : 'מחיקת מערך השיעור נכשלה')
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
   return (
     <div className="page lesson-plans-page">
       <Navbar searchValue={search} onSearchChange={setSearch} searchPlaceholder="חיפוש מערכי שיעור..." />
@@ -136,6 +156,7 @@ export default function LessonPlansPage() {
       <section aria-labelledby="lesson-plan-list-title">
         <h2 id="lesson-plan-list-title">מערכי שיעור קיימים</h2>
         {loadError && <p className="form-error" role="alert">{loadError}</p>}
+        {deleteError && <p className="form-error" role="alert">{deleteError}</p>}
         {loading ? (
           <p>טוען מערכי שיעור...</p>
         ) : (
@@ -148,6 +169,7 @@ export default function LessonPlansPage() {
                   <SortableTh label="תאריך העלאה" column="uploaded_at" sortColumn={sortColumn} sortDir={sortDir} onSort={toggleSort} />
                   <SortableTh label="הועלה על ידי" column="uploaded_by" sortColumn={sortColumn} sortDir={sortDir} onSort={toggleSort} />
                   <th scope="col">קובץ</th>
+                  <th scope="col">פעולות</th>
                 </tr>
               </thead>
               <tbody>
@@ -160,11 +182,23 @@ export default function LessonPlansPage() {
                     <td data-label="קובץ">
                       <a href={plan.file_url} target="_blank" rel="noreferrer">{plan.file_name}</a>
                     </td>
+                    <td data-label="פעולות">
+                      {plan.can_delete && (
+                        <button
+                          type="button"
+                          className="danger"
+                          onClick={() => handleDelete(plan)}
+                          disabled={deletingId !== null}
+                        >
+                          {deletingId === plan.id ? 'מוחק...' : 'מחיקה'}
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
                 {sortedLessonPlans.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="empty">
+                    <td colSpan={6} className="empty">
                       {search.trim() ? 'לא נמצאו מערכי שיעור מתאימים לחיפוש' : 'אין מערכי שיעור להצגה'}
                     </td>
                   </tr>

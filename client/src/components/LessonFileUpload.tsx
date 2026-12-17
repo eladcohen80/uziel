@@ -3,7 +3,14 @@ import { authFetch } from '../services/api'
 import { API_BASE } from '../services/config'
 
 interface LessonFileUploadProps {
-  onUploadSuccess: (fileData: { fileUrl: string; fileName: string; fileType: string }) => void
+  onUploadSuccess: (fileData: {
+    fileUrl: string
+    fileName: string
+    fileType: string
+    publicId: string
+    cloudinaryVersion: number
+    cloudinarySignature: string
+  }) => void
   onUploadStateChange?: (isUploading: boolean) => void
 }
 
@@ -19,6 +26,9 @@ interface CloudinarySignature {
 
 interface CloudinaryUploadResponse {
   secure_url?: string
+  public_id?: string
+  version?: number
+  signature?: string
   error?: {
     message?: string
   }
@@ -105,8 +115,14 @@ export const LessonFileUpload: React.FC<LessonFileUploadProps> = ({
         )
       }
 
-      if (!cloudinaryData.secure_url) {
-        throw new Error('לא התקבלה כתובת לקובץ.')
+      if (
+        !cloudinaryData.secure_url ||
+        !cloudinaryData.public_id ||
+        typeof cloudinaryData.version !== 'number' ||
+        !Number.isInteger(cloudinaryData.version) ||
+        !cloudinaryData.signature
+      ) {
+        throw new Error('לא התקבלו פרטי הקובץ הדרושים לשמירה.')
       }
 
       setUploadedFileName(file.name)
@@ -114,6 +130,9 @@ export const LessonFileUpload: React.FC<LessonFileUploadProps> = ({
         fileUrl: cloudinaryData.secure_url,
         fileName: file.name,
         fileType: fileExtension.replace('.', ''),
+        publicId: cloudinaryData.public_id,
+        cloudinaryVersion: cloudinaryData.version,
+        cloudinarySignature: cloudinaryData.signature,
       })
     } catch (error) {
       console.error('Lesson file upload failed', error)
