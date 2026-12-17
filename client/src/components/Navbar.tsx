@@ -48,8 +48,13 @@ export default function Navbar({ searchValue, onSearchChange, searchPlaceholder 
           <line x1="4" y1="17" x2="20" y2="17" />
         </svg>
       </button>
-      {/* במובייל דף הבית מוצג לצד ההמבורגר ולא בתוך התפריט */}
+      {/* במובייל דף הבית וההתנתקות נשארים גלויים לצד ההמבורגר */}
       {token && <NavLink to="/" className="navbar-home" onClick={close}>דף הבית</NavLink>}
+      {token && (
+        <button type="button" className="danger navbar-mobile-logout" onClick={handleLogout}>
+          התנתקות
+        </button>
+      )}
       <div id="navbar-menu-panel" className={`navbar-menu-panel${open ? ' open' : ''}`}>
         <div className="navbar-links">
           {token && (
@@ -98,10 +103,9 @@ export default function Navbar({ searchValue, onSearchChange, searchPlaceholder 
               </button>
             </span>
           )}
-          {/* כפתור ההתנתקות מוצג רק כשהתפריט פתוח במובייל */}
           <span className="navbar-auth">
             {token ? (
-              <button className="danger" onClick={handleLogout}>התנתקות</button>
+              <button className="danger navbar-desktop-logout" onClick={handleLogout}>התנתקות</button>
             ) : (
               <>
                 <NavLink to="/login" onClick={close}>התחברות</NavLink>

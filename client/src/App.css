@@ -227,6 +227,10 @@ body::before {
   gap: 8px;
 }
 
+.navbar-mobile-logout {
+  display: none;
+}
+
 /* סינון הכיתה של טבלת התלמידים מוצג רק למנהלים בעמוד התלמידים */
 .navbar-class-filter {
   display: flex;
@@ -416,6 +420,15 @@ body::before {
     padding: 6px 10px;
   }
 
+  .navbar-mobile-logout {
+    display: block;
+    flex: 0 0 auto;
+    min-height: 38px;
+    margin-inline-start: auto;
+    padding: 5px 12px;
+    font-size: 14px;
+  }
+
   .navbar-links .navbar-home-desktop {
     display: none;
   }
@@ -466,6 +479,7 @@ body::before {
   }
 
   .navbar-auth button {
+    display: none;
     min-height: 38px;
     align-self: center;
     justify-self: center;
