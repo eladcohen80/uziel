@@ -93,7 +93,7 @@ after(async () => {
   await db.close()
 })
 
-test('lesson plan upload verifies Cloudinary proof and deletion enforces access and preserves records on failure', async () => {
+test('lesson plans are admin-only and deletion preserves records on failure', async () => {
   let destroyed
   const originalDestroy = cloudinary.uploader.destroy
   cloudinary.uploader.destroy = async (publicId, options) => {
@@ -101,6 +101,13 @@ test('lesson plan upload verifies Cloudinary proof and deletion enforces access 
     return { result: 'error' }
   }
   try {
+    const regularUserHeaders = { authorization: `Bearer ${token(1)}` }
+    const forbiddenList = await fetch(`${baseUrl}/api/lesson-plans`, { headers: regularUserHeaders })
+    assert.equal(forbiddenList.status, 403)
+
+    const forbiddenSignature = await fetch(`${baseUrl}/api/lesson-plans/upload-signature`, { headers: regularUserHeaders })
+    assert.equal(forbiddenSignature.status, 403)
+
     const invalidUpload = await fetch(`${baseUrl}/api/lesson-plans`, {
       method: 'POST',
       headers: { authorization: `Bearer ${token(1)}`, 'content-type': 'application/json' },
@@ -110,9 +117,20 @@ test('lesson plan upload verifies Cloudinary proof and deletion enforces access 
         cloudinarySignature: 'invalid'
       })
     })
-    assert.equal(invalidUpload.status, 400)
+    assert.equal(invalidUpload.status, 403)
 
-    const created = await saveLessonPlan(1, 'lesson_plans/owned.pdf')
+    const invalidAdminUpload = await fetch(`${baseUrl}/api/lesson-plans`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token(3)}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        subject: 'נושא בדיקה', className: 'א1', fileName: 'מערך.pdf', fileType: 'pdf',
+        ...uploadProof('lesson_plans/forged.pdf'),
+        cloudinarySignature: 'invalid'
+      })
+    })
+    assert.equal(invalidAdminUpload.status, 400)
+
+    const created = await saveLessonPlan(3, 'lesson_plans/owned.pdf')
     assert.equal(created.response.status, 201)
     assert.equal(created.body.can_delete, true)
 
@@ -120,7 +138,7 @@ test('lesson plan upload verifies Cloudinary proof and deletion enforces access 
     assert.equal(forbidden.response.status, 403)
     assert.equal(destroyed, undefined)
 
-    const failed = await deleteLessonPlan(1, created.body.id)
+    const failed = await deleteLessonPlan(3, created.body.id)
     assert.equal(failed.response.status, 502)
     assert.deepEqual(destroyed, {
       publicId: 'lesson_plans/owned.pdf',
@@ -129,11 +147,11 @@ test('lesson plan upload verifies Cloudinary proof and deletion enforces access 
     assert.equal((await db.query('SELECT id FROM lesson_plans WHERE id = $1', [created.body.id])).rows.length, 1)
 
     cloudinary.uploader.destroy = async () => ({ result: 'ok' })
-    const deleted = await deleteLessonPlan(1, created.body.id)
+    const deleted = await deleteLessonPlan(3, created.body.id)
     assert.equal(deleted.response.status, 200)
     assert.equal((await db.query('SELECT id FROM lesson_plans WHERE id = $1', [created.body.id])).rows.length, 0)
 
-    const second = await saveLessonPlan(2, 'lesson_plans/admin-delete.pdf')
+    const second = await saveLessonPlan(3, 'lesson_plans/admin-delete.pdf')
     assert.equal(second.response.status, 201)
     const adminDeleted = await deleteLessonPlan(3, second.body.id)
     assert.equal(adminDeleted.response.status, 200)

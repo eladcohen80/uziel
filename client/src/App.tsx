@@ -43,7 +43,7 @@ function App() {
       <Route path="/teacherForm/:id" element={<ProtectedRoute adminOnly><TeacherFormPage /></ProtectedRoute>} />
       <Route path="/pupiles" element={<ProtectedRoute><PupilsPage /></ProtectedRoute>} />
       <Route path="/meetings" element={<ProtectedRoute adminOnly><MeetingsPage /></ProtectedRoute>} />
-      <Route path="/lesson-plans" element={<LessonPlansPage />} />
+      <Route path="/lesson-plans" element={<ProtectedRoute adminOnly><LessonPlansPage /></ProtectedRoute>} />
       <Route path="/forms" element={<ConsentFormsPage />} />
       <Route path="/consent-forms" element={<Navigate to="/forms" replace />} />
       <Route path="/pupilForm" element={<ProtectedRoute><PupilFormPage /></ProtectedRoute>} />
