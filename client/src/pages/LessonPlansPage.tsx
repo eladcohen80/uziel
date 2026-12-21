@@ -1,24 +1,26 @@
 import { type FormEvent, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import { LessonFileUpload } from '../components/LessonFileUpload'
 import { createLessonPlan, deleteLessonPlan, getLessonPlans } from '../services/lessonPlanService'
 import type { LessonPlan, NewLessonPlan } from '../types/LessonPlan'
-import SortableTh from '../components/SortableTh'
-import { useTableSort } from '../hooks/useTableSort'
-import { CLASSES, classLabel, classSortIndex } from '../utils/grades'
+import { CLASSES, classLabel } from '../utils/grades'
 
 type UploadedLessonFile = Pick<
   NewLessonPlan,
   'fileUrl' | 'fileName' | 'fileType' | 'publicId' | 'cloudinaryVersion' | 'cloudinarySignature'
 >
-type LessonPlanSortKey = 'subject' | 'class_name' | 'uploaded_at' | 'uploaded_by'
-
 function formatUploadDate(value: string) {
   return new Date(value).toLocaleDateString('he-IL')
 }
 
+function lessonCountLabel(count: number) {
+  return count === 1 ? 'מערך שיעור אחד' : `${count} מערכי שיעור`
+}
+
 export default function LessonPlansPage() {
   const [lessonPlans, setLessonPlans] = useState<LessonPlan[]>([])
+  const [searchParams, setSearchParams] = useSearchParams()
   const [subject, setSubject] = useState('')
   const [className, setClassName] = useState('')
   const [uploadedFile, setUploadedFile] = useState<UploadedLessonFile | null>(null)
@@ -30,28 +32,34 @@ export default function LessonPlansPage() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
-  const { sortColumn, sortDir, toggleSort } = useTableSort<LessonPlanSortKey>('uploaded_at', 'desc')
+  const requestedClass = searchParams.get('class')
+  const selectedClass = requestedClass && CLASSES.includes(requestedClass) ? requestedClass : null
 
-  const filteredLessonPlans = useMemo(() => {
+  const classCards = useMemo(() => CLASSES.map(name => ({
+    name,
+    count: lessonPlans.filter(plan => plan.class_name === name).length
+  })), [lessonPlans])
+
+  const visibleClassCards = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('he')
-    return lessonPlans.filter(plan =>
-      [plan.subject, plan.class_name, plan.file_name, plan.uploaded_by, formatUploadDate(plan.uploaded_at)]
-        .some(value => value.toLocaleLowerCase('he').includes(query))
+    if (!query) return classCards
+    return classCards.filter(card =>
+      classLabel(card.name).toLocaleLowerCase('he').includes(query) ||
+      lessonPlans.some(plan => plan.class_name === card.name &&
+        [plan.subject, plan.file_name, plan.uploaded_by, formatUploadDate(plan.uploaded_at)]
+          .some(value => value.toLocaleLowerCase('he').includes(query)))
     )
-  }, [lessonPlans, search])
+  }, [classCards, lessonPlans, search])
 
-  const sortedLessonPlans = useMemo(() => [...filteredLessonPlans].sort((a, b) => {
-    let comparison = 0
-    if (sortColumn === 'uploaded_at') {
-      comparison = new Date(a.uploaded_at).getTime() - new Date(b.uploaded_at).getTime()
-    } else if (sortColumn === 'class_name') {
-      comparison = classSortIndex(a.class_name) - classSortIndex(b.class_name)
-        || a.class_name.localeCompare(b.class_name, 'he')
-    } else {
-      comparison = a[sortColumn].localeCompare(b[sortColumn], 'he')
-    }
-    return sortDir === 'asc' ? comparison : -comparison
-  }), [filteredLessonPlans, sortColumn, sortDir])
+  const visibleLessonPlans = useMemo(() => {
+    if (!selectedClass) return []
+    const query = search.trim().toLocaleLowerCase('he')
+    return lessonPlans
+      .filter(plan => plan.class_name === selectedClass &&
+        [plan.subject, plan.file_name, plan.uploaded_by, formatUploadDate(plan.uploaded_at)]
+          .some(value => value.toLocaleLowerCase('he').includes(query)))
+      .sort((a, b) => new Date(b.uploaded_at).getTime() - new Date(a.uploaded_at).getTime())
+  }, [lessonPlans, search, selectedClass])
 
   useEffect(() => {
     let active = true
@@ -103,9 +111,19 @@ export default function LessonPlansPage() {
     }
   }
 
+  function showClasses() {
+    const nextSearchParams = new URLSearchParams(searchParams)
+    nextSearchParams.delete('class')
+    setSearchParams(nextSearchParams, { replace: true })
+  }
+
   return (
     <div className="page lesson-plans-page">
-      <Navbar searchValue={search} onSearchChange={setSearch} searchPlaceholder="חיפוש מערכי שיעור..." />
+      <Navbar
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchPlaceholder={selectedClass ? 'חיפוש במערכי השיעור...' : 'חיפוש כיתה או מערך שיעור...'}
+      />
       <h1>מערכי שיעור</h1>
 
       <button
@@ -154,58 +172,65 @@ export default function LessonPlansPage() {
       )}
 
       <section aria-labelledby="lesson-plan-list-title">
-        <h2 id="lesson-plan-list-title">מערכי שיעור קיימים</h2>
+        <div className="lesson-plan-section-heading">
+          {selectedClass && (
+            <button type="button" className="lesson-plan-back-button" onClick={showClasses}>
+              חזרה לכיתות
+            </button>
+          )}
+          <h2 id="lesson-plan-list-title">
+            {selectedClass ? `מערכי שיעור - ${classLabel(selectedClass)}` : 'מערכי שיעור לפי כיתה'}
+          </h2>
+        </div>
         {loadError && <p className="form-error" role="alert">{loadError}</p>}
         {deleteError && <p className="form-error" role="alert">{deleteError}</p>}
         {loading ? (
           <p>טוען מערכי שיעור...</p>
-        ) : (
-          <div className="table-wrap">
-            <table className="lesson-plans-table">
-              <thead>
-                <tr>
-                  <SortableTh label="נושא" column="subject" sortColumn={sortColumn} sortDir={sortDir} onSort={toggleSort} />
-                  <SortableTh label="כיתה" column="class_name" sortColumn={sortColumn} sortDir={sortDir} onSort={toggleSort} />
-                  <SortableTh label="תאריך העלאה" column="uploaded_at" sortColumn={sortColumn} sortDir={sortDir} onSort={toggleSort} />
-                  <SortableTh label="הועלה על ידי" column="uploaded_by" sortColumn={sortColumn} sortDir={sortDir} onSort={toggleSort} />
-                  <th scope="col">קובץ</th>
-                  <th scope="col">פעולות</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sortedLessonPlans.map(plan => (
-                  <tr key={plan.id}>
-                    <td data-label="נושא">{plan.subject}</td>
-                    <td data-label="כיתה">{classLabel(plan.class_name)}</td>
-                    <td data-label="תאריך העלאה">{formatUploadDate(plan.uploaded_at)}</td>
-                    <td data-label="הועלה על ידי">{plan.uploaded_by}</td>
-                    <td data-label="קובץ">
-                      <a href={plan.file_url} target="_blank" rel="noreferrer">{plan.file_name}</a>
-                    </td>
-                    <td data-label="פעולות">
-                      {plan.can_delete && (
-                        <button
-                          type="button"
-                          className="danger"
-                          onClick={() => handleDelete(plan)}
-                          disabled={deletingId !== null}
-                        >
-                          {deletingId === plan.id ? 'מוחק...' : 'מחיקה'}
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-                {sortedLessonPlans.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="empty">
-                      {search.trim() ? 'לא נמצאו מערכי שיעור מתאימים לחיפוש' : 'אין מערכי שיעור להצגה'}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+        ) : selectedClass ? (
+          visibleLessonPlans.length > 0 ? (
+            <div className="lesson-plan-card-grid">
+              {visibleLessonPlans.map(plan => (
+                <article className="lesson-plan-card" key={plan.id}>
+                  <h3>{plan.subject}</h3>
+                  <p className="lesson-plan-card-date">נוצר בתאריך {formatUploadDate(plan.uploaded_at)}</p>
+                  <div className="lesson-plan-card-actions">
+                    <a href={plan.file_url} target="_blank" rel="noreferrer">{plan.file_name}</a>
+                    {plan.can_delete && (
+                      <button
+                        type="button"
+                        className="danger"
+                        onClick={() => handleDelete(plan)}
+                        disabled={deletingId !== null}
+                      >
+                        {deletingId === plan.id ? 'מוחק...' : 'מחיקה'}
+                      </button>
+                    )}
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <p className="lesson-plan-empty">
+              {search.trim() ? 'לא נמצאו מערכי שיעור מתאימים לחיפוש' : 'אין מערכי שיעור לכיתה זו'}
+            </p>
+          )
+        ) : visibleClassCards.length > 0 ? (
+          <div className="lesson-plan-class-grid">
+            {visibleClassCards.map(card => (
+              <button
+                type="button"
+                className="lesson-plan-class-card"
+                key={card.name}
+                onClick={() => setSearchParams({ class: card.name })}
+              >
+                <span className="lesson-plan-class-icon" aria-hidden="true">📚</span>
+                <span className="lesson-plan-class-name">{classLabel(card.name)}</span>
+                <span className="lesson-plan-count">{lessonCountLabel(card.count)}</span>
+              </button>
+            ))}
           </div>
+        ) : (
+          <p className="lesson-plan-empty">לא נמצאו כיתות או מערכי שיעור מתאימים לחיפוש</p>
         )}
       </section>
     </div>

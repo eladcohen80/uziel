@@ -1,7 +1,7 @@
 import { Router, Response } from 'express'
 import { timingSafeEqual } from 'node:crypto'
 import sql from '../db'
-import { AuthRequest, authMiddleware } from '../middleware/authMiddleware'
+import { AuthRequest, authMiddleware, isAdmin } from '../middleware/authMiddleware'
 import { cloudinary, getCloudinaryCredentials } from '../utils/cloudinary'
 import { isValidClass } from '../utils/grades'
 
@@ -38,7 +38,7 @@ function isValidUploadSignature(publicId: string, version: number, signature: st
     return expected.length === provided.length && timingSafeEqual(expected, provided)
 }
 
-router.use(authMiddleware)
+router.use(authMiddleware, isAdmin)
 
 router.get('/upload-signature', (req: AuthRequest, res: Response) => {
     if (!req.user) return res.status(401).json({ error: 'יש להתחבר כדי להעלות קובץ' })
