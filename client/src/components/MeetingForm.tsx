@@ -31,11 +31,17 @@ export default function MeetingForm() {
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
     const location = useLocation();
-    const returnPath = location.state
+    const returnToMeetings = location.state
         && typeof location.state === 'object'
         && 'returnTo' in location.state
-        && location.state.returnTo === '/meetings'
-        ? '/meetings'
+        && location.state.returnTo === '/meetings';
+    const returnClass = returnToMeetings
+        && 'returnClass' in location.state
+        && typeof location.state.returnClass === 'string'
+        ? location.state.returnClass
+        : '';
+    const returnPath = returnToMeetings
+        ? `/meetings${returnClass ? `?class=${encodeURIComponent(returnClass)}` : ''}`
         : '/pupiles';
     // ביצירת פגישה חדשה אפשר להעביר pupil_id ב-query string (למשל מכפתור בכרטיס תלמיד)
     const [meeting, setMeeting] = useState<Meeting>({ ...EMPTY_MEETING, pupil_id: searchParams.get('pupil_id') ?? '' });
@@ -213,7 +219,7 @@ export default function MeetingForm() {
             {error && <p className="form-error">{error}</p>}
             <div className="form-actions">
                 <button type="submit">שמירה</button>
-                <button type="button" onClick={() => navigate('/pupiles')}>סגירה</button>
+                <button type="button" onClick={() => navigate(returnPath)}>סגירה</button>
             </div>
         </form>
     );

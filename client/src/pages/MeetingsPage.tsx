@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import * as XLSX from 'xlsx'
 import Navbar from '../components/Navbar'
 import { getAllMeetings } from '../services/meetingService'
@@ -15,10 +15,11 @@ function formatMeetingDate(date: string): string {
 
 export default function MeetingsPage() {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [meetings, setMeetings] = useState<Meeting[]>([])
   const [pupils, setPupils] = useState<Pupil[]>([])
   const [pupilsById, setPupilsById] = useState<Record<string, Pupil>>({})
-  const [selectedClass, setSelectedClass] = useState<string | null>(null)
+  const selectedClass = searchParams.get('class')
   const [selectedMeeting, setSelectedMeeting] = useState<Meeting | null>(null)
   const [search, setSearch] = useState('')
   const [error, setError] = useState('')
@@ -136,7 +137,7 @@ export default function MeetingsPage() {
                 type="button"
                 key={className}
                 className="meeting-class-card"
-                onClick={() => setSelectedClass(className)}
+                onClick={() => setSearchParams({ class: className })}
               >
                 <span className="meeting-class-name">{classLabel(className)}</span>
                 <span>{pupilCount} תלמידים</span>
@@ -152,7 +153,7 @@ export default function MeetingsPage() {
       ) : (
         <section aria-label={`תלמידי ${classLabel(selectedClass)}`}>
           <div className="meeting-class-heading">
-            <button type="button" className="meeting-back-button" onClick={() => setSelectedClass(null)}>
+            <button type="button" className="meeting-back-button" onClick={() => setSearchParams({})}>
               חזרה לכיתות
             </button>
             <h2>{classLabel(selectedClass)}</h2>
@@ -162,7 +163,18 @@ export default function MeetingsPage() {
               const pupilMeetings = meetingsByPupil[pupil.id] ?? []
               return (
                 <article className="meeting-pupil-card" key={pupil.id}>
-                  <h3>{pupil.name}</h3>
+                  <div className="meeting-pupil-heading">
+                    <h3>{pupil.name}</h3>
+                    <button
+                      type="button"
+                      className="meeting-add-button"
+                      aria-label={`הוספת פגישה עבור ${pupil.name}`}
+                      title="הוספת פגישה"
+                      onClick={() => navigate(`/meetingForm?pupil_id=${encodeURIComponent(pupil.id)}`, { state: { returnTo: '/meetings', returnClass: selectedClass } })}
+                    >
+                      +
+                    </button>
+                  </div>
                   {pupilMeetings.length > 0 ? (
                     <ul className="meeting-links">
                       {pupilMeetings.map(meeting => (
@@ -176,13 +188,6 @@ export default function MeetingsPage() {
                   ) : (
                     <p className="meeting-no-records">אין פגישות להצגה</p>
                   )}
-                  <button
-                    type="button"
-                    className="meeting-add-button"
-                    onClick={() => navigate(`/meetingForm?pupil_id=${encodeURIComponent(pupil.id)}`, { state: { returnTo: '/meetings' } })}
-                  >
-                    הוספת פגישה
-                  </button>
                 </article>
               )
             })}
@@ -208,7 +213,7 @@ export default function MeetingsPage() {
               <div><dt>המלצות</dt><dd>{selectedMeeting.recommendation || 'לא צוינו'}</dd></div>
             </dl>
             <div className="pupil-card-actions">
-              <button type="button" onClick={() => navigate(`/meetingForm/${selectedMeeting.id}`, { state: { returnTo: '/meetings' } })}>עריכה</button>
+              <button type="button" onClick={() => navigate(`/meetingForm/${selectedMeeting.id}`, { state: { returnTo: '/meetings', returnClass: selectedClass } })}>עריכה</button>
               <button type="button" onClick={() => setSelectedMeeting(null)}>סגירה</button>
             </div>
           </section>
