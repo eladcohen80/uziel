@@ -1424,17 +1424,37 @@ td.actions button + button {
 
 .meeting-class-card,
 .meeting-pupil-card {
+  --meeting-card-bg: #dcebd6;
+  --meeting-card-border: #8cae81;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 12px;
   min-width: 0;
   padding: 18px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--meeting-card-border);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--meeting-card-bg);
   box-shadow: var(--shadow);
   text-align: start;
+}
+
+.meeting-class-card:nth-child(4n + 2),
+.meeting-pupil-card:nth-child(4n + 2) {
+  --meeting-card-bg: #d7eaf4;
+  --meeting-card-border: #87b2c8;
+}
+
+.meeting-class-card:nth-child(4n + 3),
+.meeting-pupil-card:nth-child(4n + 3) {
+  --meeting-card-bg: #ffe3cc;
+  --meeting-card-border: #d9aa87;
+}
+
+.meeting-class-card:nth-child(4n),
+.meeting-pupil-card:nth-child(4n) {
+  --meeting-card-bg: #d4eee5;
+  --meeting-card-border: #83b9aa;
 }
 
 .meeting-class-card {
@@ -1445,6 +1465,7 @@ td.actions button + button {
 }
 
 .meeting-class-card:hover {
+  background: var(--meeting-card-bg);
   transform: translateY(-2px);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.14);
 }
@@ -1485,6 +1506,7 @@ td.actions button + button {
 }
 
 .meeting-pupil-card h3 {
+  min-width: 0;
   margin: 0;
   color: var(--text-h);
   font-size: 19px;
@@ -1500,18 +1522,22 @@ td.actions button + button {
 
 .meeting-links {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
+  box-sizing: border-box;
   width: 100%;
   margin: 0;
   padding-inline-start: 20px;
 }
 
 .meeting-link {
+  max-width: 100%;
   padding: 0;
   background: transparent;
   color: var(--text-h);
   text-align: start;
   text-decoration: underline;
+  overflow-wrap: anywhere;
 }
 
 .meeting-link:hover {
@@ -1522,6 +1548,10 @@ td.actions button + button {
 .meeting-no-records,
 .meeting-empty {
   margin: 0;
+}
+
+.meeting-empty {
+  grid-column: 1 / -1;
 }
 
 .pupil-card.meeting-details-card {
@@ -1540,6 +1570,39 @@ td.actions button + button {
 }
 
 @media (max-width: 700px) {
+  .meeting-card-grid {
+    gap: 8px;
+  }
+
+  .meeting-class-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .meeting-pupil-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .meeting-class-card,
+  .meeting-pupil-card {
+    gap: 8px;
+    padding: 10px 8px;
+  }
+
+  .meeting-class-card {
+    min-height: 90px;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+
+  .meeting-class-name,
+  .meeting-pupil-card h3 {
+    font-size: 15px;
+  }
+
+  .meeting-pupil-card {
+    font-size: 14px;
+  }
+
   .pupil-card.meeting-details-card {
     max-width: 100%;
   }

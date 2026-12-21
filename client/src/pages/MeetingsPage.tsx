@@ -129,7 +129,7 @@ export default function MeetingsPage() {
       {loading ? (
         <p>טוען פגישות...</p>
       ) : selectedClass === null ? (
-        <section aria-label="בחירת כיתה" className="meeting-card-grid">
+        <section aria-label="בחירת כיתה" className="meeting-card-grid meeting-class-grid">
           {classes.map(className => {
             const pupilCount = filteredPupils.filter(pupil => pupil.className === className).length
             return (
@@ -158,7 +158,7 @@ export default function MeetingsPage() {
             </button>
             <h2>{classLabel(selectedClass)}</h2>
           </div>
-          <div className="meeting-card-grid">
+          <div className="meeting-card-grid meeting-pupil-grid">
             {pupilsInSelectedClass.map(pupil => {
               const pupilMeetings = meetingsByPupil[pupil.id] ?? []
               return (
