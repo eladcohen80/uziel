@@ -140,7 +140,7 @@ export default function MeetingsPage() {
                 onClick={() => setSearchParams({ class: className })}
               >
                 <span className="meeting-class-name">{classLabel(className)}</span>
-                <span>{pupilCount} תלמידים</span>
+                <span className="lesson-plan-count meeting-class-count">{pupilCount} תלמידים</span>
               </button>
             )
           })}

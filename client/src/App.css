@@ -4,6 +4,7 @@
   --danger: #ffa683;
   --danger-hover: #ffb38e;
   --surface: #ffffff;
+  --card-bg: #fffaf3;
   --page-bg: #b2c0b2;
   --row-alt: #fff4ec;
   --radius: 12px;
@@ -573,7 +574,7 @@ body::before {
   padding: 20px;
   border: 1px solid #d8ded8;
   border-radius: 20px;
-  background: var(--surface);
+  background: var(--card-bg);
   color: var(--text-h);
   box-shadow: 0 3px 12px #24302412;
   text-align: center;
@@ -581,6 +582,7 @@ body::before {
 }
 
 .lesson-plan-class-card:hover {
+  background: var(--card-bg);
   transform: translateY(-2px);
   border-color: var(--primary);
   box-shadow: 0 8px 18px #2430241c;
@@ -609,15 +611,18 @@ body::before {
   font-weight: 700;
 }
 
-.lesson-plan-class-card:nth-child(4n + 2) .lesson-plan-count {
+.lesson-plan-class-card:nth-child(4n + 2) .lesson-plan-count,
+.meeting-class-card:nth-child(4n + 2) .meeting-class-count {
   background: #3685e8;
 }
 
-.lesson-plan-class-card:nth-child(4n + 3) .lesson-plan-count {
+.lesson-plan-class-card:nth-child(4n + 3) .lesson-plan-count,
+.meeting-class-card:nth-child(4n + 3) .meeting-class-count {
   background: #e6a900;
 }
 
-.lesson-plan-class-card:nth-child(4n) .lesson-plan-count {
+.lesson-plan-class-card:nth-child(4n) .lesson-plan-count,
+.meeting-class-card:nth-child(4n) .meeting-class-count {
   background: #078f83;
 }
 
@@ -633,7 +638,7 @@ body::before {
   padding: 18px;
   border: 1px solid #d8ded8;
   border-radius: 16px;
-  background: var(--surface);
+  background: var(--card-bg);
   box-shadow: 0 3px 12px #24302412;
   text-align: start;
 }
@@ -1424,48 +1429,31 @@ td.actions button + button {
 
 .meeting-class-card,
 .meeting-pupil-card {
-  --meeting-card-bg: #dcebd6;
-  --meeting-card-border: #8cae81;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 12px;
   min-width: 0;
   padding: 18px;
-  border: 1px solid var(--meeting-card-border);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--meeting-card-bg);
+  background: var(--card-bg);
   box-shadow: var(--shadow);
   text-align: start;
 }
 
-.meeting-class-card:nth-child(4n + 2),
-.meeting-pupil-card:nth-child(4n + 2) {
-  --meeting-card-bg: #d7eaf4;
-  --meeting-card-border: #87b2c8;
-}
-
-.meeting-class-card:nth-child(4n + 3),
-.meeting-pupil-card:nth-child(4n + 3) {
-  --meeting-card-bg: #ffe3cc;
-  --meeting-card-border: #d9aa87;
-}
-
-.meeting-class-card:nth-child(4n),
-.meeting-pupil-card:nth-child(4n) {
-  --meeting-card-bg: #d4eee5;
-  --meeting-card-border: #83b9aa;
-}
-
 .meeting-class-card {
   min-height: 110px;
+  align-items: center;
+  justify-content: center;
   color: var(--text);
   cursor: pointer;
+  text-align: center;
   transition: transform 0.15s, box-shadow 0.15s;
 }
 
 .meeting-class-card:hover {
-  background: var(--meeting-card-bg);
+  background: var(--card-bg);
   transform: translateY(-2px);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.14);
 }
@@ -1597,6 +1585,13 @@ td.actions button + button {
   .meeting-class-name,
   .meeting-pupil-card h3 {
     font-size: 15px;
+  }
+
+  .meeting-class-count {
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: 3px 6px;
+    font-size: 12px;
   }
 
   .meeting-pupil-card {
