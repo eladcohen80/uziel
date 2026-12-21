@@ -20,11 +20,16 @@ export default function MeetingsPage() {
   const [pupils, setPupils] = useState<Pupil[]>([])
   const [pupilsById, setPupilsById] = useState<Record<string, Pupil>>({})
   const selectedClass = searchParams.get('class')
+  const [selectedPupilIds, setSelectedPupilIds] = useState<Set<string>>(() => new Set())
   const [selectedMeeting, setSelectedMeeting] = useState<Meeting | null>(null)
   const [search, setSearch] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const query = search.trim().toLocaleLowerCase('he')
+  const selectedPupilsInClass = useMemo(
+    () => new Set([...selectedPupilIds].filter(id => pupilsById[id]?.className === selectedClass)),
+    [selectedPupilIds, pupilsById, selectedClass]
+  )
 
   const filteredMeetings = useMemo(() => meetings.filter(meeting => {
     const pupil = pupilsById[meeting.pupil_id]
@@ -95,7 +100,11 @@ export default function MeetingsPage() {
 
   const exportToExcel = useCallback(() => {
     const headers = ['שם התלמיד', 'כיתה', 'תאריך', 'נושא הפגישה', 'משתתפים', 'סיכום', 'המלצות']
-    const rows = sortedMeetings.map(meeting => {
+    const rows = sortedMeetings.filter(meeting => {
+      if (selectedClass === null) return true
+      return pupilsById[meeting.pupil_id]?.className === selectedClass
+        && (selectedPupilsInClass.size === 0 || selectedPupilsInClass.has(meeting.pupil_id))
+    }).map(meeting => {
       const pupil = pupilsById[meeting.pupil_id]
       return [
         pupil?.name ?? 'לא ידוע',
@@ -115,7 +124,16 @@ export default function MeetingsPage() {
     workbook.Workbook = { Views: [{ RTL: true }] }
     XLSX.utils.book_append_sheet(workbook, worksheet, 'פגישות')
     XLSX.writeFile(workbook, 'פגישות.xlsx')
-  }, [sortedMeetings, pupilsById])
+  }, [sortedMeetings, pupilsById, selectedClass, selectedPupilsInClass])
+
+  function togglePupilSelection(pupilId: string, checked: boolean) {
+    setSelectedPupilIds(current => {
+      const next = new Set(current)
+      if (checked) next.add(pupilId)
+      else next.delete(pupilId)
+      return next
+    })
+  }
 
   function openMeeting(meeting: Meeting) {
     setSelectedMeeting(meeting)
@@ -137,7 +155,10 @@ export default function MeetingsPage() {
                 type="button"
                 key={className}
                 className="meeting-class-card"
-                onClick={() => setSearchParams({ class: className })}
+                onClick={() => {
+                  setSelectedPupilIds(new Set())
+                  setSearchParams({ class: className })
+                }}
               >
                 <span className="meeting-class-name">{classLabel(className)}</span>
                 <span className="lesson-plan-count meeting-class-count">{pupilCount} תלמידים</span>
@@ -153,10 +174,23 @@ export default function MeetingsPage() {
       ) : (
         <section aria-label={`תלמידי ${classLabel(selectedClass)}`}>
           <div className="meeting-class-heading">
-            <button type="button" className="meeting-back-button" onClick={() => setSearchParams({})}>
+            <button type="button" className="meeting-back-button" onClick={() => {
+              setSelectedPupilIds(new Set())
+              setSearchParams({})
+            }}>
               חזרה לכיתות
             </button>
             <h2>{classLabel(selectedClass)}</h2>
+          </div>
+          <div className="meeting-export-selection">
+            {selectedPupilsInClass.size > 0 ? (
+              <>
+                <span role="status">נבחרו לייצוא {selectedPupilsInClass.size} תלמידים</span>
+                <button type="button" onClick={() => setSelectedPupilIds(new Set())}>ביטול הבחירה</button>
+              </>
+            ) : (
+              <span>אפשר לבחור תלמידים לייצוא, או לייצא את כל הכיתה.</span>
+            )}
           </div>
           <div className="meeting-card-grid meeting-pupil-grid">
             {pupilsInSelectedClass.map(pupil => {
@@ -164,6 +198,14 @@ export default function MeetingsPage() {
               return (
                 <article className="meeting-pupil-card" key={pupil.id}>
                   <div className="meeting-pupil-heading">
+                    <label className="meeting-export-pupil" title="בחירה לייצוא">
+                      <input
+                        type="checkbox"
+                        aria-label={`בחירת ${pupil.name} לייצוא`}
+                        checked={selectedPupilsInClass.has(pupil.id)}
+                        onChange={event => togglePupilSelection(pupil.id, event.target.checked)}
+                      />
+                    </label>
                     <h3>{pupil.name}</h3>
                     <button
                       type="button"

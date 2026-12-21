@@ -1485,6 +1485,35 @@ td.actions button + button {
   padding: 8px 14px;
 }
 
+.meeting-export-selection {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.meeting-export-selection button {
+  padding: 5px 10px;
+  font-size: 14px;
+}
+
+.meeting-export-pupil {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 28px;
+  height: 28px;
+  cursor: pointer;
+}
+
+.meeting-export-pupil input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
 .meeting-pupil-heading {
   display: flex;
   justify-content: space-between;
@@ -1494,6 +1523,7 @@ td.actions button + button {
 }
 
 .meeting-pupil-card h3 {
+  flex: 1;
   min-width: 0;
   margin: 0;
   color: var(--text-h);
