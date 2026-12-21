@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import * as XLSX from 'xlsx'
 import Navbar from '../components/Navbar'
-import { getAllMeetings } from '../services/meetingService'
+import { deleteMeeting, getAllMeetings } from '../services/meetingService'
 import { getPupils } from '../services/pupilService'
 import type { Meeting } from '../types/Meeting'
 import type { Pupil } from '../types/Pupil'
@@ -25,6 +25,8 @@ export default function MeetingsPage() {
   const [search, setSearch] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [deleteError, setDeleteError] = useState('')
+  const [deleting, setDeleting] = useState(false)
   const query = search.trim().toLocaleLowerCase('he')
   const selectedPupilsInClass = useMemo(
     () => new Set([...selectedPupilIds].filter(id => pupilsById[id]?.className === selectedClass)),
@@ -136,7 +138,24 @@ export default function MeetingsPage() {
   }
 
   function openMeeting(meeting: Meeting) {
+    setDeleteError('')
     setSelectedMeeting(meeting)
+  }
+
+  async function handleDeleteMeeting(meeting: Meeting) {
+    if (!window.confirm(`למחוק את הפגישה מתאריך ${formatMeetingDate(meeting.date)}?`)) return
+
+    setDeleteError('')
+    setDeleting(true)
+    try {
+      await deleteMeeting(meeting.id)
+      setMeetings(current => current.filter(item => item.id !== meeting.id))
+      setSelectedMeeting(null)
+    } catch {
+      setDeleteError('שגיאה במחיקת הפגישה')
+    } finally {
+      setDeleting(false)
+    }
   }
 
   return (
@@ -242,7 +261,9 @@ export default function MeetingsPage() {
         </section>
       )}
       {selectedMeeting && (
-        <div className="modal-overlay" onClick={() => setSelectedMeeting(null)}>
+        <div className="modal-overlay" onClick={() => {
+          if (!deleting) setSelectedMeeting(null)
+        }}>
           <section className="pupil-card meeting-details-card" role="dialog" aria-modal="true" aria-labelledby="meeting-details-title" onClick={event => event.stopPropagation()}>
             <h2 id="meeting-details-title">פרטי פגישה</h2>
             <dl>
@@ -254,9 +275,13 @@ export default function MeetingsPage() {
               <div><dt>סיכום</dt><dd>{selectedMeeting.summary}</dd></div>
               <div><dt>המלצות</dt><dd>{selectedMeeting.recommendation || 'לא צוינו'}</dd></div>
             </dl>
+            {deleteError && <p className="form-error" role="alert">{deleteError}</p>}
             <div className="pupil-card-actions">
-              <button type="button" onClick={() => navigate(`/meetingForm/${selectedMeeting.id}`, { state: { returnTo: '/meetings', returnClass: selectedClass } })}>עריכה</button>
-              <button type="button" onClick={() => setSelectedMeeting(null)}>סגירה</button>
+              <button type="button" disabled={deleting} onClick={() => navigate(`/meetingForm/${selectedMeeting.id}`, { state: { returnTo: '/meetings', returnClass: selectedClass } })}>עריכה</button>
+              <button type="button" className="danger" disabled={deleting} onClick={() => handleDeleteMeeting(selectedMeeting)}>
+                {deleting ? 'מוחק...' : 'מחק פגישה'}
+              </button>
+              <button type="button" disabled={deleting} onClick={() => setSelectedMeeting(null)}>סגירה</button>
             </div>
           </section>
         </div>

@@ -1549,6 +1549,7 @@ td.actions button + button {
 }
 
 .meeting-link {
+  display: block;
   max-width: 100%;
   padding: 0;
   background: transparent;
