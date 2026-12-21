@@ -2,16 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import * as XLSX from 'xlsx'
 import Navbar from '../components/Navbar'
-import SortableTh from '../components/SortableTh'
-import { useTableSort } from '../hooks/useTableSort'
 import { getAllMeetings } from '../services/meetingService'
 import { getPupils } from '../services/pupilService'
 import type { Meeting } from '../types/Meeting'
 import type { Pupil } from '../types/Pupil'
 import { classLabel, classSortIndex } from '../utils/grades'
 import { parseParticipants } from '../utils/participants'
-
-type MeetingSortKey = 'name' | 'className' | 'date' | 'subject'
 
 function formatMeetingDate(date: string): string {
   return new Date(date).toLocaleDateString('he-IL')
@@ -20,13 +16,15 @@ function formatMeetingDate(date: string): string {
 export default function MeetingsPage() {
   const navigate = useNavigate()
   const [meetings, setMeetings] = useState<Meeting[]>([])
+  const [pupils, setPupils] = useState<Pupil[]>([])
   const [pupilsById, setPupilsById] = useState<Record<string, Pupil>>({})
+  const [selectedClass, setSelectedClass] = useState<string | null>(null)
   const [selectedMeeting, setSelectedMeeting] = useState<Meeting | null>(null)
   const [search, setSearch] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
-  const { sortColumn, sortDir, toggleSort } = useTableSort<MeetingSortKey>('date', 'desc')
   const query = search.trim().toLocaleLowerCase('he')
+
   const filteredMeetings = useMemo(() => meetings.filter(meeting => {
     const pupil = pupilsById[meeting.pupil_id]
     return [
@@ -40,30 +38,50 @@ export default function MeetingsPage() {
       ...parseParticipants(meeting.participants)
     ].some(value => value?.toLocaleLowerCase('he').includes(query))
   }), [meetings, pupilsById, query])
-  const sortedMeetings = useMemo(() => [...filteredMeetings].sort((a, b) => {
-    const aPupil = pupilsById[a.pupil_id]
-    const bPupil = pupilsById[b.pupil_id]
-    let comparison = 0
-    if (sortColumn === 'date') {
-      comparison = new Date(a.date).getTime() - new Date(b.date).getTime()
-    } else if (sortColumn === 'name') {
-      comparison = (aPupil?.name ?? '').localeCompare(bPupil?.name ?? '', 'he')
-    } else if (sortColumn === 'subject') {
-      comparison = a.subject.localeCompare(b.subject, 'he')
-    } else {
-      comparison = classSortIndex(aPupil?.className ?? '') - classSortIndex(bPupil?.className ?? '')
-        || (aPupil?.className ?? '').localeCompare(bPupil?.className ?? '', 'he')
+
+  const sortedMeetings = useMemo(
+    () => [...filteredMeetings].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()),
+    [filteredMeetings]
+  )
+
+  const meetingsByPupil = useMemo(() => {
+    const grouped: Record<string, Meeting[]> = {}
+    for (const meeting of sortedMeetings) {
+      if (!grouped[meeting.pupil_id]) grouped[meeting.pupil_id] = []
+      grouped[meeting.pupil_id].push(meeting)
     }
-    return sortDir === 'asc' ? comparison : -comparison
-  }), [filteredMeetings, pupilsById, sortColumn, sortDir])
+    return grouped
+  }, [sortedMeetings])
+
+  const filteredPupils = useMemo(() => {
+    const pupilIdsWithMatchingMeetings = new Set(filteredMeetings.map(meeting => meeting.pupil_id))
+    return pupils
+      .filter(pupil =>
+        !query
+        || pupil.name.toLocaleLowerCase('he').includes(query)
+        || pupil.className.toLocaleLowerCase('he').includes(query)
+        || pupilIdsWithMatchingMeetings.has(pupil.id)
+      )
+      .sort((a, b) => a.name.localeCompare(b.name, 'he'))
+  }, [filteredMeetings, pupils, query])
+
+  const classes = useMemo(() => [...new Set(filteredPupils.map(pupil => pupil.className))]
+    .sort((a, b) => classSortIndex(a) - classSortIndex(b) || a.localeCompare(b, 'he')),
+  [filteredPupils])
+
+  const pupilsInSelectedClass = useMemo(
+    () => filteredPupils.filter(pupil => pupil.className === selectedClass),
+    [filteredPupils, selectedClass]
+  )
 
   useEffect(() => {
     let active = true
     Promise.all([getAllMeetings(), getPupils()])
-      .then(([allMeetings, pupils]) => {
+      .then(([allMeetings, allPupils]) => {
         if (!active) return
-        setMeetings([...allMeetings].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()))
-        setPupilsById(Object.fromEntries(pupils.map(pupil => [pupil.id, pupil])))
+        setMeetings(allMeetings)
+        setPupils(allPupils)
+        setPupilsById(Object.fromEntries(allPupils.map(pupil => [pupil.id, pupil])))
       })
       .catch(() => {
         if (active) setError('שגיאה בטעינת הפגישות')
@@ -105,57 +123,76 @@ export default function MeetingsPage() {
   return (
     <div className="page meetings-page">
       <Navbar searchValue={search} onSearchChange={setSearch} searchPlaceholder="חיפוש פגישות..." onExport={exportToExcel} />
+      <h1>פגישות</h1>
       {error && <p className="form-error" role="alert">{error}</p>}
       {loading ? (
         <p>טוען פגישות...</p>
+      ) : selectedClass === null ? (
+        <section aria-label="בחירת כיתה" className="meeting-card-grid">
+          {classes.map(className => {
+            const pupilCount = filteredPupils.filter(pupil => pupil.className === className).length
+            return (
+              <button
+                type="button"
+                key={className}
+                className="meeting-class-card"
+                onClick={() => setSelectedClass(className)}
+              >
+                <span className="meeting-class-name">{classLabel(className)}</span>
+                <span>{pupilCount} תלמידים</span>
+              </button>
+            )
+          })}
+          {classes.length === 0 && (
+            <p className="meeting-empty">
+              {query ? 'לא נמצאו תלמידים או פגישות מתאימים לחיפוש' : 'אין תלמידים להצגה'}
+            </p>
+          )}
+        </section>
       ) : (
-        <div className="table-wrap meetings-table-wrap">
-          <table className="meetings-table">
-            <thead>
-              <tr>
-                <SortableTh label="שם התלמיד" column="name" sortColumn={sortColumn} sortDir={sortDir} onSort={toggleSort} />
-                <SortableTh label="כיתה" column="className" sortColumn={sortColumn} sortDir={sortDir} onSort={toggleSort} />
-                <SortableTh label="תאריך" column="date" sortColumn={sortColumn} sortDir={sortDir} onSort={toggleSort} />
-                <SortableTh label="נושא הפגישה" column="subject" sortColumn={sortColumn} sortDir={sortDir} onSort={toggleSort} />
-                <th scope="col">פרטים</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sortedMeetings.map(meeting => {
-                const pupil = pupilsById[meeting.pupil_id]
-                return (
-                  <tr
-                    key={meeting.id}
-                    className="meeting-row"
-                    tabIndex={0}
-                    aria-label={`פרטי פגישה: ${pupil?.name ?? 'לא ידוע'}, ${formatMeetingDate(meeting.date)}`}
-                    onClick={() => openMeeting(meeting)}
-                    onKeyDown={event => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        event.preventDefault()
-                        openMeeting(meeting)
-                      }
-                    }}
+        <section aria-label={`תלמידי ${classLabel(selectedClass)}`}>
+          <div className="meeting-class-heading">
+            <button type="button" className="meeting-back-button" onClick={() => setSelectedClass(null)}>
+              חזרה לכיתות
+            </button>
+            <h2>{classLabel(selectedClass)}</h2>
+          </div>
+          <div className="meeting-card-grid">
+            {pupilsInSelectedClass.map(pupil => {
+              const pupilMeetings = meetingsByPupil[pupil.id] ?? []
+              return (
+                <article className="meeting-pupil-card" key={pupil.id}>
+                  <h3>{pupil.name}</h3>
+                  {pupilMeetings.length > 0 ? (
+                    <ul className="meeting-links">
+                      {pupilMeetings.map(meeting => (
+                        <li key={meeting.id}>
+                          <button type="button" className="meeting-link" onClick={() => openMeeting(meeting)}>
+                            {formatMeetingDate(meeting.date)} · {meeting.subject}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="meeting-no-records">אין פגישות להצגה</p>
+                  )}
+                  <button
+                    type="button"
+                    className="meeting-add-button"
+                    onClick={() => navigate(`/meetingForm?pupil_id=${encodeURIComponent(pupil.id)}`, { state: { returnTo: '/meetings' } })}
                   >
-                    <td data-label="שם התלמיד">{pupil?.name ?? 'לא ידוע'}</td>
-                    <td data-label="כיתה">{pupil ? classLabel(pupil.className) : 'לא ידועה'}</td>
-                    <td data-label="תאריך">{formatMeetingDate(meeting.date)}</td>
-                    <td data-label="נושא הפגישה">{meeting.subject}</td>
-                    <td data-label="פרטים">
-                      <button type="button" className="meetings-details-button" onClick={event => {
-                        event.stopPropagation()
-                        openMeeting(meeting)
-                      }}>הצגת פרטים</button>
-                    </td>
-                  </tr>
-                )
-              })}
-              {sortedMeetings.length === 0 && (
-                <tr><td colSpan={5} className="empty">{query ? 'לא נמצאו פגישות מתאימות לחיפוש' : 'אין פגישות להצגה'}</td></tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+                    הוספת פגישה
+                  </button>
+                </article>
+              )
+            })}
+            {pupilsInSelectedClass.length === 0 && (
+              <p className="meeting-empty">
+                {query ? 'לא נמצאו תלמידים או פגישות מתאימים לחיפוש בכיתה זו' : 'אין תלמידים להצגה בכיתה זו'}
+              </p>
+            )}
+          </div>
+        </section>
       )}
       {selectedMeeting && (
         <div className="modal-overlay" onClick={() => setSelectedMeeting(null)}>
