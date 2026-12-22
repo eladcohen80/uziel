@@ -12,6 +12,8 @@ interface LessonFileUploadProps {
     cloudinarySignature: string
   }) => void
   onUploadStateChange?: (isUploading: boolean) => void
+  selectLabel?: string
+  uploadingLabel?: string
 }
 
 interface CloudinarySignature {
@@ -40,6 +42,8 @@ const ALLOWED_EXTENSIONS = ['.ppt', '.pptx', '.doc', '.docx', '.pdf']
 export const LessonFileUpload: React.FC<LessonFileUploadProps> = ({
   onUploadSuccess,
   onUploadStateChange,
+  selectLabel = 'בחר מצגות או מסמכים',
+  uploadingLabel = 'מעלה קבצים...',
 }) => {
   const [isUploading, setIsUploading] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
@@ -143,7 +147,7 @@ export const LessonFileUpload: React.FC<LessonFileUploadProps> = ({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
       <label style={{ cursor: 'pointer', color: '#2563eb', textDecoration: 'underline' }}>
-        {isUploading ? 'מעלה קבצים...' : 'בחר מצגות או מסמכים'}
+        {isUploading ? uploadingLabel : selectLabel}
         <input
           type="file"
           multiple

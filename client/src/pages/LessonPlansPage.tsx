@@ -196,6 +196,8 @@ export default function LessonPlansPage() {
                 <span className="lesson-plan-file-label">קובץ מערך השיעור</span>
                 <LessonFileUpload
                   onUploadSuccess={file => setUploadedFiles(current => [...current, file])}
+                  selectLabel="הוסף קובץ"
+                  uploadingLabel="מוסיף קבצים..."
                   onUploadStateChange={uploading => {
                     if (uploading) setError('')
                   }}
@@ -272,6 +274,8 @@ export default function LessonPlansPage() {
                       <div className="lesson-plan-add-file">
                         <LessonFileUpload
                           onUploadSuccess={file => { void handleAddFile(plan, file) }}
+                          selectLabel="הוסף קובץ"
+                          uploadingLabel="מוסיף קבצים..."
                           onUploadStateChange={uploading => {
                             if (uploading) setAddingFilePlanId(plan.id)
                             else if (addingFilePlanId === plan.id) setAddingFilePlanId(null)
