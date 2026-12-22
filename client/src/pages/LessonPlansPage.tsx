@@ -22,7 +22,6 @@ export default function LessonPlansPage() {
   const [lessonPlans, setLessonPlans] = useState<LessonPlan[]>([])
   const [searchParams, setSearchParams] = useSearchParams()
   const [subject, setSubject] = useState('')
-  const [className, setClassName] = useState('')
   const [uploadedFile, setUploadedFile] = useState<UploadedLessonFile | null>(null)
   const [isAddFormOpen, setIsAddFormOpen] = useState(false)
   const [search, setSearch] = useState('')
@@ -78,15 +77,14 @@ export default function LessonPlansPage() {
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!uploadedFile) return
+    if (!uploadedFile || !selectedClass) return
 
     setError('')
     setSaving(true)
     try {
-      const saved = await createLessonPlan({ subject, className, ...uploadedFile })
+      const saved = await createLessonPlan({ subject, className: selectedClass, ...uploadedFile })
       setLessonPlans(current => [saved, ...current])
       setSubject('')
-      setClassName('')
       setUploadedFile(null)
       setIsAddFormOpen(false)
     } catch (saveError) {
@@ -115,6 +113,7 @@ export default function LessonPlansPage() {
     const nextSearchParams = new URLSearchParams(searchParams)
     nextSearchParams.delete('class')
     setSearchParams(nextSearchParams, { replace: true })
+    setIsAddFormOpen(false)
   }
 
   return (
@@ -126,49 +125,47 @@ export default function LessonPlansPage() {
       />
       <h1>מערכי שיעור</h1>
 
-      <button
-        type="button"
-        className="lesson-plan-add-button"
-        aria-expanded={isAddFormOpen}
-        aria-controls="lesson-plan-add-form"
-        onClick={() => setIsAddFormOpen(open => !open)}
-      >
-        {isAddFormOpen ? 'סגירת הטופס' : 'הוספת מערך שיעור חדש'}
-      </button>
-      {isAddFormOpen && (
-        <form id="lesson-plan-add-form" className="form lesson-plan-form" onSubmit={handleSave}>
-          <h2>העלאת מערך שיעור חדש</h2>
-          <label>
-            נושא
-            <input
-              type="text"
-              value={subject}
-              onChange={event => setSubject(event.target.value)}
-              maxLength={200}
-              required
-            />
-          </label>
-          <label>
-            כיתה
-            <select value={className} onChange={event => setClassName(event.target.value)} required>
-              <option value="">בחירת כיתה</option>
-              {CLASSES.map(name => <option key={name} value={name}>{classLabel(name)}</option>)}
-            </select>
-          </label>
-          <div>
-            <span className="lesson-plan-file-label">קובץ מערך השיעור</span>
-            <LessonFileUpload
-              onUploadSuccess={file => setUploadedFile(file)}
-              onUploadStateChange={uploading => {
-                if (uploading) setError('')
-              }}
-            />
-          </div>
-          {error && <p className="form-error" role="alert">{error}</p>}
-          <button type="submit" disabled={!uploadedFile || !subject.trim() || !className || saving}>
-            {saving ? 'שומר...' : 'שמירת מערך שיעור'}
+      {selectedClass && (
+        <>
+          <button
+            type="button"
+            className="lesson-plan-add-button"
+            aria-expanded={isAddFormOpen}
+            aria-controls="lesson-plan-add-form"
+            onClick={() => setIsAddFormOpen(open => !open)}
+          >
+            {isAddFormOpen ? 'סגירת הטופס' : 'הוספת מערך שיעור חדש'}
           </button>
-        </form>
+          {isAddFormOpen && (
+            <form id="lesson-plan-add-form" className="form lesson-plan-form" onSubmit={handleSave}>
+              <h2>העלאת מערך שיעור חדש</h2>
+              <p>המערך ישויך לכיתה {classLabel(selectedClass)}</p>
+              <label>
+                נושא
+                <input
+                  type="text"
+                  value={subject}
+                  onChange={event => setSubject(event.target.value)}
+                  maxLength={200}
+                  required
+                />
+              </label>
+              <div>
+                <span className="lesson-plan-file-label">קובץ מערך השיעור</span>
+                <LessonFileUpload
+                  onUploadSuccess={file => setUploadedFile(file)}
+                  onUploadStateChange={uploading => {
+                    if (uploading) setError('')
+                  }}
+                />
+              </div>
+              {error && <p className="form-error" role="alert">{error}</p>}
+              <button type="submit" disabled={!uploadedFile || !subject.trim() || saving}>
+                {saving ? 'שומר...' : 'שמירת מערך שיעור'}
+              </button>
+            </form>
+          )}
+        </>
       )}
 
       <section aria-labelledby="lesson-plan-list-title">
