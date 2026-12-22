@@ -672,29 +672,9 @@ body::before {
 }
 
 @media (max-width: 600px) {
-  .lesson-plan-class-grid,
   .lesson-plan-card-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
-  }
-
-  .lesson-plan-class-card {
-    min-height: 150px;
-    padding: 14px 8px;
-    gap: 9px;
-  }
-
-  .lesson-plan-class-icon {
-    font-size: 32px;
-  }
-
-  .lesson-plan-class-name {
-    font-size: 16px;
-  }
-
-  .lesson-plan-count {
-    padding: 3px 9px;
-    font-size: 14px;
   }
 
   .lesson-plan-card {
@@ -710,6 +690,36 @@ body::before {
     align-items: flex-start;
     flex-direction: column;
     gap: 8px;
+  }
+}
+
+@media (max-width: 700px) {
+  .lesson-plan-class-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .lesson-plan-class-card {
+    min-width: 0;
+    min-height: 100px;
+    gap: 6px;
+    padding: 8px 6px;
+  }
+
+  .lesson-plan-class-icon {
+    font-size: 24px;
+  }
+
+  .lesson-plan-class-name {
+    font-size: 14px;
+  }
+
+  .lesson-plan-class-card .lesson-plan-count {
+    box-sizing: border-box;
+    max-width: 100%;
+    padding: 3px 4px;
+    font-size: 11px;
+    overflow-wrap: anywhere;
   }
 }
 
