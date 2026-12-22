@@ -1,5 +1,5 @@
 import { Router, Response } from 'express'
-import { timingSafeEqual } from 'node:crypto'
+import { randomUUID, timingSafeEqual } from 'node:crypto'
 import sql from '../db'
 import { AuthRequest, authMiddleware, isAdmin } from '../middleware/authMiddleware'
 import { cloudinary, getCloudinaryCredentials } from '../utils/cloudinary'
@@ -73,14 +73,45 @@ router.get('/upload-signature', (req: AuthRequest, res: Response) => {
 router.get('/', async (req: AuthRequest, res: Response) => {
     try {
         const canDeleteAny = req.user?.role === 'admin' || req.user?.role === 'superuser'
+        const credentials = getCloudinaryCredentials()
         const lessonPlans = await sql`
-            SELECT lp.id, lp.subject, lp.class_name, lp.file_url, lp.file_name, lp.file_type,
+            SELECT COALESCE(lp.plan_id, lp.id) AS id, lp.subject, lp.class_name,
+                   lp.file_url, lp.file_name, lp.file_type, lp.public_id,
                    lp.uploaded_at, lp.uploaded_by_name AS uploaded_by,
                    (lp.uploaded_by = ${req.user?.user_id} OR ${canDeleteAny}) AS can_delete
             FROM lesson_plans lp
             ORDER BY lp.uploaded_at DESC
         `
-        return res.json(lessonPlans)
+        const grouped = new Map<string, any>()
+        for (const row of lessonPlans) {
+            const publicId = row.public_id ||
+                (credentials ? getPublicIdFromCloudinaryUrl(row.file_url, credentials.cloudName) : null)
+            const existing = grouped.get(row.id)
+            if (existing) {
+                existing.files.push({
+                    file_url: row.file_url,
+                    file_name: row.file_name,
+                    file_type: row.file_type,
+                    public_id: publicId
+                })
+                continue
+            }
+            grouped.set(row.id, {
+                id: row.id,
+                subject: row.subject,
+                class_name: row.class_name,
+                files: [{
+                    file_url: row.file_url,
+                    file_name: row.file_name,
+                    file_type: row.file_type,
+                    public_id: publicId
+                }],
+                can_delete: row.can_delete,
+                uploaded_by: row.uploaded_by,
+                uploaded_at: row.uploaded_at
+            })
+        }
+        return res.json(Array.from(grouped.values()))
     } catch (error) {
         console.error('Error fetching lesson plans:', error)
         return res.status(500).json({ error: 'טעינת מערכי השיעור נכשלה' })
@@ -88,24 +119,31 @@ router.get('/', async (req: AuthRequest, res: Response) => {
 })
 
 router.post('/', async (req: AuthRequest, res: Response) => {
-    const {
-        subject,
-        className,
-        fileUrl,
-        fileName,
-        fileType,
-        publicId,
-        cloudinaryVersion,
-        cloudinarySignature
-    } = req.body ?? {}
+    const { subject, className } = req.body ?? {}
+    const submittedFiles = Array.isArray(req.body?.files)
+        ? req.body.files
+        : req.body
+            ? [{
+                fileUrl: req.body.fileUrl,
+                fileName: req.body.fileName,
+                fileType: req.body.fileType,
+                publicId: req.body.publicId,
+                cloudinaryVersion: req.body.cloudinaryVersion,
+                cloudinarySignature: req.body.cloudinarySignature
+            }]
+            : []
     if (
         typeof subject !== 'string' || !subject.trim() || subject.trim().length > 200 ||
         !isValidClass(className) ||
-        typeof fileUrl !== 'string' || typeof fileName !== 'string' || !fileName.trim() ||
-        typeof fileType !== 'string' || !allowedFileTypes.includes(fileType.toLowerCase()) ||
-        typeof publicId !== 'string' || !publicId.startsWith('lesson_plans/') ||
-        typeof cloudinaryVersion !== 'number' || !Number.isInteger(cloudinaryVersion) ||
-        typeof cloudinarySignature !== 'string'
+        submittedFiles.length === 0 ||
+        submittedFiles.some((file: any) =>
+            typeof file?.fileUrl !== 'string' ||
+            typeof file?.fileName !== 'string' || !file.fileName.trim() ||
+            typeof file?.fileType !== 'string' || !allowedFileTypes.includes(file.fileType.toLowerCase()) ||
+            typeof file?.publicId !== 'string' || !file.publicId.startsWith('lesson_plans/') ||
+            typeof file?.cloudinaryVersion !== 'number' || !Number.isInteger(file.cloudinaryVersion) ||
+            typeof file?.cloudinarySignature !== 'string'
+        )
     ) {
         return res.status(400).json({ error: 'יש למלא נושא, כיתה ופרטי קובץ תקינים' })
     }
@@ -115,57 +153,80 @@ router.post('/', async (req: AuthRequest, res: Response) => {
     if (!credentials) {
         return res.status(503).json({ error: 'העלאת קבצים אינה מוגדרת בשרת' })
     }
-    if (
-        getPublicIdFromCloudinaryUrl(fileUrl, credentials.cloudName) !== publicId ||
-        !isValidUploadSignature(publicId, cloudinaryVersion, cloudinarySignature, credentials.apiSecret)
-    ) {
-        return res.status(400).json({ error: 'פרטי הקובץ אינם חתומים על ידי Cloudinary' })
+    for (const file of submittedFiles) {
+        if (
+            getPublicIdFromCloudinaryUrl(file.fileUrl, credentials.cloudName) !== file.publicId ||
+            !isValidUploadSignature(file.publicId, file.cloudinaryVersion, file.cloudinarySignature, credentials.apiSecret)
+        ) {
+            return res.status(400).json({ error: 'פרטי הקובץ אינם חתומים על ידי Cloudinary' })
+        }
     }
 
     try {
-        const result = await sql`
-            WITH uploader AS (
-                SELECT user_id, user_name FROM users WHERE user_id = ${req.user.user_id}
-            ), inserted AS (
-                INSERT INTO lesson_plans (
-                    subject, class_name, file_url, file_name, file_type, public_id, uploaded_by, uploaded_by_name
-                )
-                SELECT ${subject.trim()}, ${className}, ${fileUrl}, ${fileName.trim()},
-                       ${fileType.toLowerCase()}, ${publicId}, uploader.user_id, uploader.user_name
-                FROM uploader
-                RETURNING id, subject, class_name, file_url, file_name, file_type,
-                          uploaded_by_name, uploaded_at
-            )
-            SELECT inserted.id, inserted.subject, inserted.class_name, inserted.file_url,
-                   inserted.file_name, inserted.file_type, inserted.uploaded_at,
-                   inserted.uploaded_by_name AS uploaded_by, true AS can_delete
-            FROM inserted
+        const uploader = await sql`
+            SELECT user_id, user_name FROM users WHERE user_id = ${req.user.user_id}
         `
-        if (result.length === 0) {
+        if (uploader.length === 0) {
             return res.status(401).json({ error: 'המשתמש אינו קיים' })
         }
-        return res.status(201).json(result[0])
+        const planId = randomUUID()
+        const inserted: any[] = []
+        for (const file of submittedFiles) {
+            const result = await sql`
+                INSERT INTO lesson_plans (
+                    plan_id, subject, class_name, file_url, file_name, file_type, public_id,
+                    uploaded_by, uploaded_by_name
+                )
+                VALUES (
+                    ${planId}, ${subject.trim()}, ${className}, ${file.fileUrl}, ${file.fileName.trim()},
+                    ${file.fileType.toLowerCase()}, ${file.publicId}, ${uploader[0].user_id}, ${uploader[0].user_name}
+                )
+                RETURNING id, subject, class_name, file_url, file_name, file_type, public_id, uploaded_at, uploaded_by_name
+            `
+            inserted.push(result[0])
+        }
+        if (inserted.length === 0) {
+            return res.status(500).json({ error: 'שמירת מערך השיעור נכשלה' })
+        }
+        return res.status(201).json({
+            id: planId,
+            subject: inserted[0].subject,
+            class_name: inserted[0].class_name,
+            files: inserted.map(file => ({
+                file_url: file.file_url,
+                file_name: file.file_name,
+                file_type: file.file_type,
+                public_id: file.public_id
+            })),
+            can_delete: true,
+            uploaded_by: inserted[0].uploaded_by_name,
+            uploaded_at: inserted[0].uploaded_at
+        })
     } catch (error) {
         console.error('Error saving lesson plan:', error)
         return res.status(500).json({ error: 'שמירת מערך השיעור נכשלה' })
     }
 })
 
-router.delete('/:id', async (req: AuthRequest, res: Response) => {
-    if (!req.user) return res.status(401).json({ error: 'יש להתחבר כדי למחוק מערך שיעור' })
+router.delete('/:id/files', async (req: AuthRequest, res: Response) => {
+    if (!req.user) return res.status(401).json({ error: 'יש להתחבר כדי למחוק קובץ' })
+
+    const publicId = req.body?.publicId
+    if (typeof publicId !== 'string' || !publicId.startsWith('lesson_plans/')) {
+        return res.status(400).json({ error: 'פרטי הקובץ אינם תקינים' })
+    }
 
     try {
         const lessonPlans = await sql`
-            SELECT id, file_url, public_id, uploaded_by
+            SELECT id, plan_id, file_url, public_id, uploaded_by
             FROM lesson_plans
-            WHERE id = ${req.params.id}
+            WHERE id = ${req.params.id} OR plan_id = ${req.params.id}
         `
-        const lessonPlan = lessonPlans[0]
-        if (!lessonPlan) return res.status(404).json({ error: 'מערך השיעור לא נמצא' })
+        if (lessonPlans.length === 0) return res.status(404).json({ error: 'מערך השיעור לא נמצא' })
 
         const canDeleteAny = req.user.role === 'admin' || req.user.role === 'superuser'
-        if (!canDeleteAny && lessonPlan.uploaded_by !== req.user.user_id) {
-            return res.status(403).json({ error: 'אין הרשאה למחוק מערך שיעור זה' })
+        if (!canDeleteAny && lessonPlans.some((plan: any) => plan.uploaded_by !== req.user?.user_id)) {
+            return res.status(403).json({ error: 'אין הרשאה למחוק קובץ זה' })
         }
 
         const credentials = getCloudinaryCredentials()
@@ -173,14 +234,21 @@ router.delete('/:id', async (req: AuthRequest, res: Response) => {
             return res.status(503).json({ error: 'מחיקת קבצים אינה מוגדרת בשרת' })
         }
 
-        const publicId = lessonPlan.public_id || getPublicIdFromCloudinaryUrl(lessonPlan.file_url, credentials.cloudName)
-        if (!publicId || !publicId.startsWith('lesson_plans/')) {
+        const fileRow = lessonPlans.find((plan: any) =>
+            plan.public_id === publicId ||
+            (!plan.public_id && getPublicIdFromCloudinaryUrl(plan.file_url, credentials.cloudName) === publicId)
+        )
+        if (!fileRow) return res.status(404).json({ error: 'הקובץ לא נמצא במערך השיעור' })
+
+        const resolvedPublicId = fileRow.public_id ||
+            getPublicIdFromCloudinaryUrl(fileRow.file_url, credentials.cloudName)
+        if (!resolvedPublicId || !resolvedPublicId.startsWith('lesson_plans/')) {
             return res.status(400).json({ error: 'לא ניתן לזהות את הקובץ ב-Cloudinary' })
         }
 
         let cloudinaryResult: { result?: string }
         try {
-            cloudinaryResult = await cloudinary.uploader.destroy(publicId, {
+            cloudinaryResult = await cloudinary.uploader.destroy(resolvedPublicId, {
                 resource_type: 'raw',
                 invalidate: true
             })
@@ -189,11 +257,68 @@ router.delete('/:id', async (req: AuthRequest, res: Response) => {
             return res.status(502).json({ error: 'מחיקת הקובץ מ-Cloudinary נכשלה' })
         }
         if (cloudinaryResult.result !== 'ok' && cloudinaryResult.result !== 'not found') {
-            console.error('Cloudinary returned an unsuccessful lesson plan deletion result', cloudinaryResult.result)
+            console.error('Cloudinary returned an unsuccessful lesson plan file deletion result', cloudinaryResult.result)
             return res.status(502).json({ error: 'מחיקת הקובץ מ-Cloudinary נכשלה' })
         }
 
-        const deleted = await sql`DELETE FROM lesson_plans WHERE id = ${req.params.id} RETURNING id`
+        const deleted = await sql`DELETE FROM lesson_plans WHERE id = ${fileRow.id} RETURNING id`
+        if (deleted.length === 0) return res.status(404).json({ error: 'הקובץ לא נמצא במערך השיעור' })
+        return res.json({ message: 'הקובץ נמחק בהצלחה' })
+    } catch (error) {
+        console.error('Error deleting lesson plan file:', error)
+        return res.status(500).json({ error: 'מחיקת הקובץ נכשלה' })
+    }
+})
+
+router.delete('/:id', async (req: AuthRequest, res: Response) => {
+    if (!req.user) return res.status(401).json({ error: 'יש להתחבר כדי למחוק מערך שיעור' })
+
+    try {
+        const lessonPlans = await sql`
+            SELECT id, plan_id, file_url, public_id, uploaded_by
+            FROM lesson_plans
+            WHERE id = ${req.params.id} OR plan_id = ${req.params.id}
+        `
+        if (lessonPlans.length === 0) return res.status(404).json({ error: 'מערך השיעור לא נמצא' })
+        const planId = lessonPlans[0].plan_id || lessonPlans[0].id
+
+        const canDeleteAny = req.user.role === 'admin' || req.user.role === 'superuser'
+        if (!canDeleteAny && lessonPlans.some((plan: any) => plan.uploaded_by !== req.user?.user_id)) {
+            return res.status(403).json({ error: 'אין הרשאה למחוק מערך שיעור זה' })
+        }
+
+        const credentials = getCloudinaryCredentials()
+        if (!credentials) {
+            return res.status(503).json({ error: 'מחיקת קבצים אינה מוגדרת בשרת' })
+        }
+
+        for (const lessonPlan of lessonPlans) {
+            const publicId = lessonPlan.public_id || getPublicIdFromCloudinaryUrl(lessonPlan.file_url, credentials.cloudName)
+            if (!publicId || !publicId.startsWith('lesson_plans/')) {
+                return res.status(400).json({ error: 'לא ניתן לזהות את הקובץ ב-Cloudinary' })
+            }
+
+            let cloudinaryResult: { result?: string }
+            try {
+                cloudinaryResult = await cloudinary.uploader.destroy(publicId, {
+                    resource_type: 'raw',
+                    invalidate: true
+                })
+            } catch (error) {
+                console.error('Cloudinary deletion request failed:', error)
+                return res.status(502).json({ error: 'מחיקת הקובץ מ-Cloudinary נכשלה' })
+            }
+            if (cloudinaryResult.result !== 'ok' && cloudinaryResult.result !== 'not found') {
+                console.error('Cloudinary returned an unsuccessful lesson plan deletion result', cloudinaryResult.result)
+                return res.status(502).json({ error: 'מחיקת הקובץ מ-Cloudinary נכשלה' })
+            }
+        }
+
+        const deleted = await sql`
+            DELETE FROM lesson_plans
+            WHERE id = ${req.params.id} OR plan_id = ${planId}
+            RETURNING id
+        `
         if (deleted.length === 0) return res.status(404).json({ error: 'מערך השיעור לא נמצא' })
         return res.json({ message: 'מערך השיעור נמחק בהצלחה' })
     } catch (error) {

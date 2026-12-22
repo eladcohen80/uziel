@@ -2,14 +2,15 @@ import { type FormEvent, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import { LessonFileUpload } from '../components/LessonFileUpload'
-import { createLessonPlan, deleteLessonPlan, getLessonPlans } from '../services/lessonPlanService'
-import type { LessonPlan, NewLessonPlan } from '../types/LessonPlan'
+import {
+  createLessonPlan,
+  deleteLessonPlan,
+  deleteLessonPlanFile,
+  getLessonPlans
+} from '../services/lessonPlanService'
+import type { LessonPlan, LessonPlanUploadFile } from '../types/LessonPlan'
 import { CLASSES, classLabel } from '../utils/grades'
 
-type UploadedLessonFile = Pick<
-  NewLessonPlan,
-  'fileUrl' | 'fileName' | 'fileType' | 'publicId' | 'cloudinaryVersion' | 'cloudinarySignature'
->
 function formatUploadDate(value: string) {
   return new Date(value).toLocaleDateString('he-IL')
 }
@@ -22,7 +23,7 @@ export default function LessonPlansPage() {
   const [lessonPlans, setLessonPlans] = useState<LessonPlan[]>([])
   const [searchParams, setSearchParams] = useSearchParams()
   const [subject, setSubject] = useState('')
-  const [uploadedFile, setUploadedFile] = useState<UploadedLessonFile | null>(null)
+  const [uploadedFiles, setUploadedFiles] = useState<LessonPlanUploadFile[]>([])
   const [isAddFormOpen, setIsAddFormOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [error, setError] = useState('')
@@ -31,6 +32,7 @@ export default function LessonPlansPage() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [deletingFileKey, setDeletingFileKey] = useState<string | null>(null)
   const requestedClass = searchParams.get('class')
   const selectedClass = requestedClass && CLASSES.includes(requestedClass) ? requestedClass : null
 
@@ -45,7 +47,7 @@ export default function LessonPlansPage() {
     return classCards.filter(card =>
       classLabel(card.name).toLocaleLowerCase('he').includes(query) ||
       lessonPlans.some(plan => plan.class_name === card.name &&
-        [plan.subject, plan.file_name, plan.uploaded_by, formatUploadDate(plan.uploaded_at)]
+        [plan.subject, ...plan.files.map(file => file.file_name), plan.uploaded_by, formatUploadDate(plan.uploaded_at)]
           .some(value => value.toLocaleLowerCase('he').includes(query)))
     )
   }, [classCards, lessonPlans, search])
@@ -55,7 +57,7 @@ export default function LessonPlansPage() {
     const query = search.trim().toLocaleLowerCase('he')
     return lessonPlans
       .filter(plan => plan.class_name === selectedClass &&
-        [plan.subject, plan.file_name, plan.uploaded_by, formatUploadDate(plan.uploaded_at)]
+        [plan.subject, ...plan.files.map(file => file.file_name), plan.uploaded_by, formatUploadDate(plan.uploaded_at)]
           .some(value => value.toLocaleLowerCase('he').includes(query)))
       .sort((a, b) => new Date(b.uploaded_at).getTime() - new Date(a.uploaded_at).getTime())
   }, [lessonPlans, search, selectedClass])
@@ -77,15 +79,15 @@ export default function LessonPlansPage() {
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!uploadedFile || !selectedClass) return
+    if (uploadedFiles.length === 0 || !selectedClass) return
 
     setError('')
     setSaving(true)
     try {
-      const saved = await createLessonPlan({ subject, className: selectedClass, ...uploadedFile })
+      const saved = await createLessonPlan({ subject, className: selectedClass, files: uploadedFiles })
       setLessonPlans(current => [saved, ...current])
       setSubject('')
-      setUploadedFile(null)
+      setUploadedFiles([])
       setIsAddFormOpen(false)
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'שמירת מערך השיעור נכשלה')
@@ -106,6 +108,29 @@ export default function LessonPlansPage() {
       setDeleteError(deleteFailure instanceof Error ? deleteFailure.message : 'מחיקת מערך השיעור נכשלה')
     } finally {
       setDeletingId(null)
+    }
+  }
+
+  async function handleDeleteFile(plan: LessonPlan, publicId: string, fileName: string) {
+    if (!window.confirm(`למחוק את הקובץ "${fileName}"? הקובץ יימחק לצמיתות.`)) return
+
+    const fileKey = `${plan.id}:${publicId}`
+    setDeleteError('')
+    setDeletingFileKey(fileKey)
+    try {
+      await deleteLessonPlanFile(plan.id, publicId)
+      setLessonPlans(current => current
+        .map(item => item.id === plan.id
+          ? {
+              ...item,
+              files: item.files.filter(file => file.public_id !== publicId)
+            }
+          : item)
+        .filter(item => item.files.length > 0))
+    } catch (deleteFailure) {
+      setDeleteError(deleteFailure instanceof Error ? deleteFailure.message : 'מחיקת הקובץ נכשלה')
+    } finally {
+      setDeletingFileKey(null)
     }
   }
 
@@ -153,14 +178,30 @@ export default function LessonPlansPage() {
               <div>
                 <span className="lesson-plan-file-label">קובץ מערך השיעור</span>
                 <LessonFileUpload
-                  onUploadSuccess={file => setUploadedFile(file)}
+                  onUploadSuccess={file => setUploadedFiles(current => [...current, file])}
                   onUploadStateChange={uploading => {
                     if (uploading) setError('')
                   }}
                 />
               </div>
               {error && <p className="form-error" role="alert">{error}</p>}
-              <button type="submit" disabled={!uploadedFile || !subject.trim() || saving}>
+              {uploadedFiles.length > 0 && (
+                <div className="lesson-plan-selected-files">
+                  {uploadedFiles.map((file, index) => (
+                    <span key={`${file.publicId}-${index}`}>
+                      {file.fileName}
+                      <button
+                        type="button"
+                        aria-label={`הסרת ${file.fileName}`}
+                        onClick={() => setUploadedFiles(current => current.filter((_, fileIndex) => fileIndex !== index))}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+              <button type="submit" disabled={uploadedFiles.length === 0 || !subject.trim() || saving}>
                 {saving ? 'שומר...' : 'שמירת מערך שיעור'}
               </button>
             </form>
@@ -191,7 +232,25 @@ export default function LessonPlansPage() {
                   <h3>{plan.subject}</h3>
                   <p className="lesson-plan-card-date">נוצר בתאריך {formatUploadDate(plan.uploaded_at)}</p>
                   <div className="lesson-plan-card-actions">
-                    <a href={plan.file_url} target="_blank" rel="noreferrer">{plan.file_name}</a>
+                    <div className="lesson-plan-card-files">
+                      {plan.files.map((file, index) => (
+                        <div className="lesson-plan-card-file" key={`${file.public_id}-${index}`}>
+                          <a href={file.file_url} target="_blank" rel="noreferrer">
+                            {file.file_name}
+                          </a>
+                          {plan.can_delete && (
+                            <button
+                              type="button"
+                              className="danger lesson-plan-file-delete"
+                              disabled={deletingFileKey !== null || deletingId !== null}
+                              onClick={() => handleDeleteFile(plan, file.public_id, file.file_name)}
+                            >
+                              {deletingFileKey === `${plan.id}:${file.public_id}` ? 'מוחק...' : 'מחיקה'}
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
                     {plan.can_delete && (
                       <button
                         type="button"

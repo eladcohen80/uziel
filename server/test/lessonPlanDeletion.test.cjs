@@ -70,6 +70,33 @@ async function deleteLessonPlan(userId, id) {
   return { response, body: await response.json() }
 }
 
+async function saveLessonPlanFiles(userId, publicIds) {
+  const files = publicIds.map(publicId => ({
+    fileName: `${publicId.split('/').pop()}`,
+    fileType: 'pdf',
+    ...uploadProof(publicId)
+  }))
+  const response = await fetch(`${baseUrl}/api/lesson-plans`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token(userId)}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      subject: 'מערך עם שני קבצים',
+      className: 'א1',
+      files
+    })
+  })
+  return { response, body: await response.json() }
+}
+
+async function deleteLessonPlanFile(userId, id, publicId) {
+  const response = await fetch(`${baseUrl}/api/lesson-plans/${id}/files`, {
+    method: 'DELETE',
+    headers: { authorization: `Bearer ${token(userId)}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ publicId })
+  })
+  return { response, body: await response.json() }
+}
+
 before(async () => {
   await db.exec(`
     CREATE TABLE users (
@@ -78,7 +105,7 @@ before(async () => {
     CREATE TABLE teachers (user_id INTEGER, grade TEXT);
     CREATE TABLE lesson_plans (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(), subject TEXT NOT NULL, class_name TEXT NOT NULL,
-      file_url TEXT NOT NULL, file_name TEXT NOT NULL, file_type TEXT NOT NULL, public_id TEXT,
+      file_url TEXT NOT NULL, file_name TEXT NOT NULL, file_type TEXT NOT NULL, public_id TEXT, plan_id UUID,
       uploaded_by INTEGER, uploaded_by_name TEXT NOT NULL, uploaded_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
     INSERT INTO users VALUES (1, 'מעלה', 'user'), (2, 'משתמש אחר', 'user'), (3, 'מנהלת', 'admin');
@@ -144,17 +171,34 @@ test('lesson plans are admin-only and deletion preserves records on failure', as
       publicId: 'lesson_plans/owned.pdf',
       options: { resource_type: 'raw', invalidate: true }
     })
-    assert.equal((await db.query('SELECT id FROM lesson_plans WHERE id = $1', [created.body.id])).rows.length, 1)
+    assert.equal((await db.query('SELECT id FROM lesson_plans WHERE plan_id = $1', [created.body.id])).rows.length, 1)
 
     cloudinary.uploader.destroy = async () => ({ result: 'ok' })
     const deleted = await deleteLessonPlan(3, created.body.id)
     assert.equal(deleted.response.status, 200)
-    assert.equal((await db.query('SELECT id FROM lesson_plans WHERE id = $1', [created.body.id])).rows.length, 0)
+    assert.equal((await db.query('SELECT id FROM lesson_plans WHERE plan_id = $1', [created.body.id])).rows.length, 0)
 
     const second = await saveLessonPlan(3, 'lesson_plans/admin-delete.pdf')
     assert.equal(second.response.status, 201)
     const adminDeleted = await deleteLessonPlan(3, second.body.id)
     assert.equal(adminDeleted.response.status, 200)
+
+    const multi = await saveLessonPlanFiles(3, [
+      'lesson_plans/first.pdf',
+      'lesson_plans/second.pdf'
+    ])
+    assert.equal(multi.response.status, 201)
+    assert.equal(multi.body.files.length, 2)
+
+    const forbiddenFile = await deleteLessonPlanFile(2, multi.body.id, 'lesson_plans/first.pdf')
+    assert.equal(forbiddenFile.response.status, 403)
+
+    const deletedFile = await deleteLessonPlanFile(3, multi.body.id, 'lesson_plans/first.pdf')
+    assert.equal(deletedFile.response.status, 200)
+    assert.equal((await db.query(
+      'SELECT id FROM lesson_plans WHERE plan_id = $1',
+      [multi.body.id]
+    )).rows.length, 1)
   } finally {
     cloudinary.uploader.destroy = originalDestroy
   }

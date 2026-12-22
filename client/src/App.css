@@ -671,6 +671,56 @@ body::before {
   overflow-wrap: anywhere;
 }
 
+.lesson-plan-card-files {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lesson-plan-card-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lesson-plan-card-file a {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.lesson-plan-file-delete {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  font-size: 0.85rem;
+}
+
+.lesson-plan-selected-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lesson-plan-selected-files > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #eef5ee;
+  overflow-wrap: anywhere;
+}
+
+.lesson-plan-selected-files button {
+  width: 22px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+}
+
 .lesson-plan-empty {
   margin: 18px 0;
 }

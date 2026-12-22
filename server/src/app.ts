@@ -89,7 +89,7 @@ async function initDbWithRetry(attempts = 3) {
 // כדי למנוע התנגשויות קטלוג כשכמה serverless functions עולים במקביל ב-Vercel
 // 2 = הרשאות אנשי צוות: עמודת role ב-teachers (user/superuser/admin)
 // 3 = טבלת meetings: פגישות של תלמידים
-const SCHEMA_VERSION = 11
+const SCHEMA_VERSION = 12
 
 async function initDb() {
     await sql`
@@ -215,12 +215,15 @@ async function initDb() {
             file_name TEXT NOT NULL,
             file_type TEXT NOT NULL,
             public_id TEXT,
+            plan_id UUID,
             uploaded_by INTEGER REFERENCES users(user_id) ON DELETE SET NULL,
             uploaded_by_name TEXT NOT NULL,
             uploaded_at TIMESTAMPTZ NOT NULL DEFAULT now()
         )
     `
     await sql`ALTER TABLE lesson_plans ADD COLUMN IF NOT EXISTS public_id TEXT`
+    await sql`ALTER TABLE lesson_plans ADD COLUMN IF NOT EXISTS plan_id UUID`
+    await sql`UPDATE lesson_plans SET plan_id = id WHERE plan_id IS NULL`
     await sql`ALTER TABLE consent_forms ADD COLUMN IF NOT EXISTS form_type TEXT NOT NULL DEFAULT 'psychological-intervention'`
     await sql`ALTER TABLE form_links ADD COLUMN IF NOT EXISTS consent_form_id UUID REFERENCES consent_forms(id) ON DELETE CASCADE`
     await sql`ALTER TABLE form_links ADD COLUMN IF NOT EXISTS signature_field TEXT`

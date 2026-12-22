@@ -32,3 +32,15 @@ export async function deleteLessonPlan(id: string): Promise<void> {
     throw new Error(data.error || 'מחיקת מערך השיעור נכשלה')
   }
 }
+
+export async function deleteLessonPlanFile(id: string, publicId: string): Promise<void> {
+  const response = await authFetch(`${API_URL}/${id}/files`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ publicId })
+  })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(data.error || 'מחיקת הקובץ נכשלה')
+  }
+}
