@@ -4,6 +4,7 @@ import Navbar from '../components/Navbar'
 import { LessonFileUpload } from '../components/LessonFileUpload'
 import {
   createLessonPlan,
+  addLessonPlanFile,
   deleteLessonPlan,
   deleteLessonPlanFile,
   getLessonPlans
@@ -33,6 +34,7 @@ export default function LessonPlansPage() {
   const [saving, setSaving] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [deletingFileKey, setDeletingFileKey] = useState<string | null>(null)
+  const [addingFilePlanId, setAddingFilePlanId] = useState<string | null>(null)
   const requestedClass = searchParams.get('class')
   const selectedClass = requestedClass && CLASSES.includes(requestedClass) ? requestedClass : null
 
@@ -112,7 +114,7 @@ export default function LessonPlansPage() {
   }
 
   async function handleDeleteFile(plan: LessonPlan, publicId: string, fileName: string) {
-    if (!window.confirm(`למחוק את הקובץ "${fileName}"? הקובץ יימחק לצמיתות.`)) return
+    if (!window.confirm(`להסיר את הקובץ "${fileName}"? הקובץ יימחק לצמיתות.`)) return
 
     const fileKey = `${plan.id}:${publicId}`
     setDeleteError('')
@@ -131,6 +133,21 @@ export default function LessonPlansPage() {
       setDeleteError(deleteFailure instanceof Error ? deleteFailure.message : 'מחיקת הקובץ נכשלה')
     } finally {
       setDeletingFileKey(null)
+    }
+  }
+
+  async function handleAddFile(plan: LessonPlan, file: LessonPlanUploadFile) {
+    setAddingFilePlanId(plan.id)
+    setDeleteError('')
+    try {
+      const savedFile = await addLessonPlanFile(plan.id, file)
+      setLessonPlans(current => current.map(item => item.id === plan.id
+        ? { ...item, files: [...item.files, savedFile] }
+        : item))
+    } catch (addFailure) {
+      setDeleteError(addFailure instanceof Error ? addFailure.message : 'הוספת הקובץ נכשלה')
+    } finally {
+      setAddingFilePlanId(null)
     }
   }
 
@@ -245,12 +262,23 @@ export default function LessonPlansPage() {
                               disabled={deletingFileKey !== null || deletingId !== null}
                               onClick={() => handleDeleteFile(plan, file.public_id, file.file_name)}
                             >
-                              {deletingFileKey === `${plan.id}:${file.public_id}` ? 'מוחק...' : 'מחיקה'}
+                              {deletingFileKey === `${plan.id}:${file.public_id}` ? 'מסיר...' : 'הסרה'}
                             </button>
                           )}
                         </div>
                       ))}
                     </div>
+                    {plan.can_delete && (
+                      <div className="lesson-plan-add-file">
+                        <LessonFileUpload
+                          onUploadSuccess={file => { void handleAddFile(plan, file) }}
+                          onUploadStateChange={uploading => {
+                            if (uploading) setAddingFilePlanId(plan.id)
+                            else if (addingFilePlanId === plan.id) setAddingFilePlanId(null)
+                          }}
+                        />
+                      </div>
+                    )}
                     {plan.can_delete && (
                       <button
                         type="button"

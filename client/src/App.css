@@ -631,7 +631,8 @@ body::before {
 }
 
 .lesson-plan-card-grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 360px));
+  justify-content: start;
 }
 
 .lesson-plan-card {
@@ -660,8 +661,9 @@ body::before {
 
 .lesson-plan-card-actions {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  align-items: stretch;
+  flex-direction: column;
+  justify-content: flex-start;
   gap: 12px;
   margin-top: auto;
 }
@@ -694,6 +696,13 @@ body::before {
   flex: 0 0 auto;
   padding: 4px 8px;
   font-size: 0.85rem;
+}
+
+.lesson-plan-add-file {
+  width: 100%;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #d8ded8;
 }
 
 .lesson-plan-selected-files {

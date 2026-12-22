@@ -208,6 +208,78 @@ router.post('/', async (req: AuthRequest, res: Response) => {
     }
 })
 
+router.post('/:id/files', async (req: AuthRequest, res: Response) => {
+    if (!req.user) return res.status(401).json({ error: 'יש להתחבר כדי להוסיף קובץ' })
+
+    const file = req.body ?? {}
+    if (
+        typeof file.fileUrl !== 'string' ||
+        typeof file.fileName !== 'string' || !file.fileName.trim() ||
+        typeof file.fileType !== 'string' || !allowedFileTypes.includes(file.fileType.toLowerCase()) ||
+        typeof file.publicId !== 'string' || !file.publicId.startsWith('lesson_plans/') ||
+        typeof file.cloudinaryVersion !== 'number' || !Number.isInteger(file.cloudinaryVersion) ||
+        typeof file.cloudinarySignature !== 'string'
+    ) {
+        return res.status(400).json({ error: 'פרטי הקובץ אינם תקינים' })
+    }
+
+    try {
+        const lessonPlans = await sql`
+            SELECT id, plan_id, subject, class_name, uploaded_by
+            FROM lesson_plans
+            WHERE id = ${req.params.id} OR plan_id = ${req.params.id}
+            LIMIT 1
+        `
+        if (lessonPlans.length === 0) return res.status(404).json({ error: 'מערך השיעור לא נמצא' })
+
+        const canDeleteAny = req.user.role === 'admin' || req.user.role === 'superuser'
+        if (!canDeleteAny && lessonPlans[0].uploaded_by !== req.user.user_id) {
+            return res.status(403).json({ error: 'אין הרשאה להוסיף קובץ למערך זה' })
+        }
+
+        const credentials = getCloudinaryCredentials()
+        if (!credentials) {
+            return res.status(503).json({ error: 'העלאת קבצים אינה מוגדרת בשרת' })
+        }
+        if (
+            getPublicIdFromCloudinaryUrl(file.fileUrl, credentials.cloudName) !== file.publicId ||
+            !isValidUploadSignature(file.publicId, file.cloudinaryVersion, file.cloudinarySignature, credentials.apiSecret)
+        ) {
+            return res.status(400).json({ error: 'פרטי הקובץ אינם חתומים על ידי Cloudinary' })
+        }
+
+        const uploader = await sql`
+            SELECT user_id, user_name FROM users WHERE user_id = ${req.user.user_id}
+        `
+        if (uploader.length === 0) {
+            return res.status(401).json({ error: 'המשתמש אינו קיים' })
+        }
+
+        const plan = lessonPlans[0]
+        const planId = plan.plan_id || plan.id
+        const inserted = await sql`
+            INSERT INTO lesson_plans (
+                plan_id, subject, class_name, file_url, file_name, file_type, public_id,
+                uploaded_by, uploaded_by_name
+            )
+            VALUES (
+                ${planId}, ${plan.subject}, ${plan.class_name}, ${file.fileUrl}, ${file.fileName.trim()},
+                ${file.fileType.toLowerCase()}, ${file.publicId}, ${uploader[0].user_id}, ${uploader[0].user_name}
+            )
+            RETURNING file_url, file_name, file_type, public_id
+        `
+        return res.status(201).json({
+            file_url: inserted[0].file_url,
+            file_name: inserted[0].file_name,
+            file_type: inserted[0].file_type,
+            public_id: inserted[0].public_id
+        })
+    } catch (error) {
+        console.error('Error adding lesson plan file:', error)
+        return res.status(500).json({ error: 'הוספת הקובץ נכשלה' })
+    }
+})
+
 router.delete('/:id/files', async (req: AuthRequest, res: Response) => {
     if (!req.user) return res.status(401).json({ error: 'יש להתחבר כדי למחוק קובץ' })
 

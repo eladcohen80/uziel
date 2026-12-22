@@ -97,6 +97,19 @@ async function deleteLessonPlanFile(userId, id, publicId) {
   return { response, body: await response.json() }
 }
 
+async function addLessonPlanFile(userId, id, publicId) {
+  const response = await fetch(`${baseUrl}/api/lesson-plans/${id}/files`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token(userId)}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      fileName: `${publicId.split('/').pop()}`,
+      fileType: 'pdf',
+      ...uploadProof(publicId)
+    })
+  })
+  return { response, body: await response.json() }
+}
+
 before(async () => {
   await db.exec(`
     CREATE TABLE users (
@@ -199,6 +212,17 @@ test('lesson plans are admin-only and deletion preserves records on failure', as
       'SELECT id FROM lesson_plans WHERE plan_id = $1',
       [multi.body.id]
     )).rows.length, 1)
+
+    const forbiddenAdd = await addLessonPlanFile(2, multi.body.id, 'lesson_plans/forbidden-add.pdf')
+    assert.equal(forbiddenAdd.response.status, 403)
+
+    const added = await addLessonPlanFile(3, multi.body.id, 'lesson_plans/added.pdf')
+    assert.equal(added.response.status, 201)
+    assert.equal(added.body.public_id, 'lesson_plans/added.pdf')
+    assert.equal((await db.query(
+      'SELECT id FROM lesson_plans WHERE plan_id = $1',
+      [multi.body.id]
+    )).rows.length, 2)
   } finally {
     cloudinary.uploader.destroy = originalDestroy
   }

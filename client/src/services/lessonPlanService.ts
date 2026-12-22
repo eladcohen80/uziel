@@ -44,3 +44,19 @@ export async function deleteLessonPlanFile(id: string, publicId: string): Promis
     throw new Error(data.error || 'מחיקת הקובץ נכשלה')
   }
 }
+
+export async function addLessonPlanFile(
+  id: string,
+  file: NewLessonPlan['files'][number]
+): Promise<LessonPlan['files'][number]> {
+  const response = await authFetch(`${API_URL}/${id}/files`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(file)
+  })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(data.error || 'הוספת הקובץ נכשלה')
+  }
+  return data
+}
