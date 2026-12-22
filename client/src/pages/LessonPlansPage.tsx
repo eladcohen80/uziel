@@ -176,7 +176,7 @@ export default function LessonPlansPage() {
             </button>
           )}
           <h2 id="lesson-plan-list-title">
-            {selectedClass ? `מערכי שיעור - ${classLabel(selectedClass)}` : 'מערכי שיעור לפי כיתה'}
+            {selectedClass ? `מערכי שיעור - ${classLabel(selectedClass)}` : ''}
           </h2>
         </div>
         {loadError && <p className="form-error" role="alert">{loadError}</p>}
