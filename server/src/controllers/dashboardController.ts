@@ -136,10 +136,14 @@ export async function getWeeklyActivity(req: AuthRequest, res: Response) {
         console.error(`Failed to fetch weekly user activity (${failureStage})`, error)
         const errorCode = typeof error === 'object' && error !== null && 'code' in error &&
             typeof error.code === 'string' ? error.code : undefined
+        const errorDetail = errorCode === '42883' && req.user.role === 'admin' && error instanceof Error
+            ? error.message.slice(0, 240)
+            : undefined
         return res.status(500).json({
             error: 'שגיאה בטעינת הפעילות השבועית',
             error_stage: failureStage,
-            ...(errorCode ? { error_code: errorCode } : {})
+            ...(errorCode ? { error_code: errorCode } : {}),
+            ...(errorDetail ? { error_detail: errorDetail } : {})
         })
     }
 }
