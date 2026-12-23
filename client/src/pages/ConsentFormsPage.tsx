@@ -3,7 +3,7 @@ import Navbar from '../components/Navbar'
 import { consentFields } from '../utils/consentFields'
 import { getPupils } from '../services/pupilService'
 import { getConsent, listConsents, saveSchoolReferral } from '../services/consentService'
-import { createFormLink, createSecondSignatureLink, listFormLinks, revokeFormLink, formTypes, isSecureFormConnection, type FormLink, type FormType } from '../services/formLinkService'
+import { createFormLink, createSecondSignatureLink, listFormLinks, listUnreturnedFormLinks, revokeFormLink, formTypes, isSecureFormConnection, type FormLink, type FormType, type UnreturnedFormLink } from '../services/formLinkService'
 import type { Pupil } from '../types/Pupil'
 import type { ConsentData, ConsentForm, ConsentSummary } from '../types/ConsentForm'
 import templateImage from '../assets/consent-template.png'
@@ -190,6 +190,9 @@ export default function ConsentFormsPage() {
   const [formType, setFormType] = useState<FormType>('psychological-intervention')
   const [summaries, setSummaries] = useState<ConsentSummary[]>([])
   const [links, setLinks] = useState<FormLink[]>([])
+  const [unreturnedLinks, setUnreturnedLinks] = useState<UnreturnedFormLink[]>([])
+  const [unreturnedLoading, setUnreturnedLoading] = useState(true)
+  const [unreturnedError, setUnreturnedError] = useState('')
   const [generatedLink, setGeneratedLink] = useState('')
   const [secondLink, setSecondLink] = useState('')
   const [secondLinkNotice, setSecondLinkNotice] = useState('')
@@ -216,6 +219,15 @@ export default function ConsentFormsPage() {
     let active = true
     getPupils().then(result => { if (active) setPupils(result) })
       .catch(() => { if (active) setError('שגיאה בטעינת התלמידים') })
+    return () => { active = false }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    listUnreturnedFormLinks()
+      .then(result => { if (active) setUnreturnedLinks(result) })
+      .catch(err => { if (active) setUnreturnedError(err instanceof Error ? err.message : 'שגיאה בטעינת הטפסים שטרם הוחזרו') })
+      .finally(() => { if (active) setUnreturnedLoading(false) })
     return () => { active = false }
   }, [])
 
@@ -263,6 +275,18 @@ export default function ConsentFormsPage() {
     setActivePupilIndex(-1)
   }
 
+  async function refreshUnreturnedLinks() {
+    setUnreturnedLoading(true)
+    setUnreturnedError('')
+    try {
+      setUnreturnedLinks(await listUnreturnedFormLinks())
+    } catch (err) {
+      setUnreturnedError(err instanceof Error ? err.message : 'שגיאה בטעינת הטפסים שטרם הוחזרו')
+    } finally {
+      setUnreturnedLoading(false)
+    }
+  }
+
   async function generateLink() {
     if (formType === 'school-therapy-referral') return
     if (!isSecureFormConnection()) {
@@ -278,6 +302,12 @@ export default function ConsentFormsPage() {
       const link = await createFormLink(pupilId, formType)
       const { token, ...metadata } = link
       setLinks(previous => [metadata, ...previous])
+      if (selectedPupil) {
+        setUnreturnedLinks(previous => [
+          { ...metadata, status: 'pending', pupil_name: selectedPupil.name, class_name: selectedPupil.className },
+          ...previous.filter(item => item.id !== metadata.id)
+        ])
+      }
       setGeneratedLink(`${window.location.origin}/forms/fill#${token}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'שגיאה ביצירת הקישור')
@@ -355,6 +385,7 @@ export default function ConsentFormsPage() {
       const [forms, formLinks] = await Promise.all([listConsents(pupilId), listFormLinks(pupilId)])
       setSummaries(forms)
       setLinks(formLinks)
+      void refreshUnreturnedLinks()
     } catch {
       setError('שגיאה בטעינת הטפסים והקישורים')
     } finally {
@@ -368,6 +399,7 @@ export default function ConsentFormsPage() {
     try {
       await revokeFormLink(id)
       setLinks(await listFormLinks(pupilId))
+      setUnreturnedLinks(previous => previous.filter(link => link.id !== id))
       setGeneratedLink('')
       setNotice('הקישור בוטל.')
     } catch (err) {
@@ -480,6 +512,20 @@ export default function ConsentFormsPage() {
             {visiblePupils.length === 0 && <p role="status">לא נמצאו תלמידים</p>}
           </div>}
         </div>
+        <section className="unreturned-forms" aria-labelledby="unreturned-forms-title">
+          <div className="unreturned-forms-heading">
+            <h2 id="unreturned-forms-title">טפסים שנשלחו וטרם הוחזרו</h2>
+            <button type="button" disabled={unreturnedLoading} onClick={refreshUnreturnedLinks}>רענון</button>
+          </div>
+          {unreturnedLoading ? <p role="status">טוען מעקב טפסים...</p>
+            : unreturnedError ? <p className="form-error" role="alert">{unreturnedError}</p>
+              : unreturnedLinks.length === 0 ? <p>אין טפסים שממתינים להחזרה.</p>
+                : <ul>{unreturnedLinks.map(link => <li className="form-pending-warning" role="status" key={link.id}>
+                  טופס {formTypes.find(type => type.id === link.form_type)?.name ?? 'טופס'} לתלמיד/ה {link.pupil_name} נשלח וטרם הוחזר.
+                  {link.status === 'expired' && ' הקישור פג תוקף.'}
+                  {' נוצר '}{new Date(link.created_at).toLocaleString('he-IL')}.
+                </li>)}</ul>}
+        </section>
         {error && <p className="form-error" role="alert">{error}</p>}
         {notice && <p role="status">{notice}</p>}
         {pupilId && <>
@@ -516,12 +562,6 @@ export default function ConsentFormsPage() {
                   {link.status === 'pending' && <button type="button" disabled={busy} onClick={() => revoke(link.id)}>ביטול קישור</button>}
                 </li>
               })}</ul>}
-            {selectedPupil && links.filter(link => link.form_type === formType &&
-              !link.consent_form_id && (link.status === 'pending' || link.status === 'expired')).map(link =>
-                <p className="form-pending-warning" role="status" key={`pending-${link.id}`}>
-                  טופס {formTypes.find(type => type.id === link.form_type)?.name} לתלמיד/ה {selectedPupil.name} נשלח וטרם הוחזר.
-                  {link.status === 'expired' && ' הקישור פג תוקף.'}
-                </p>)}
           </section>}
           <div className="consent-list">
             <h2>טפסים שהתקבלו</h2>

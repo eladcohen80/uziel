@@ -104,6 +104,25 @@ export async function getPupilFormLinks(req: AuthRequest, res: Response) {
     }
 }
 
+export async function getUnreturnedFormLinks(req: AuthRequest, res: Response) {
+    const cls = allowedClass(req)
+    if (cls === undefined) return res.status(403).json({ error: 'המשתמש אינו משויך לכיתה' })
+    try {
+        const rows = await sql`SELECT l.id, l.form_type, l.pupil_id, l.pupil_name, l.class_name,
+            l.created_at, l.expires_at,
+            CASE WHEN l.expires_at <= now() THEN 'expired' ELSE 'pending' END AS status
+            FROM form_links l JOIN pupils_view p ON p.id = l.pupil_id
+            WHERE l.consent_form_id IS NULL AND l.used_at IS NULL AND l.revoked_at IS NULL
+                AND (${cls}::text IS NULL OR p.class_name = ${cls}::text)
+            ORDER BY l.created_at DESC`
+        res.setHeader('Cache-Control', 'no-store')
+        return res.json(rows)
+    } catch (error) {
+        console.error('Failed to fetch unreturned form links', error)
+        return res.status(500).json({ error: 'שגיאה בטעינת הטפסים שטרם הוחזרו' })
+    }
+}
+
 export async function revokeFormLink(req: AuthRequest, res: Response) {
     const cls = allowedClass(req)
     if (cls === undefined) return res.status(403).json({ error: 'המשתמש אינו משויך לכיתה' })

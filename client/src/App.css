@@ -499,8 +499,33 @@ body::before {
   color: var(--danger);
 }
 
+.unreturned-forms {
+  margin: 0 0 20px;
+  padding: 14px 16px;
+  border: 1px solid #b42318;
+  border-radius: var(--radius);
+  background: #fff8f7;
+}
+
+.unreturned-forms-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.unreturned-forms-heading h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.unreturned-forms ul {
+  margin: 8px 0 0;
+  padding-inline-start: 22px;
+}
+
 .form-pending-warning {
-  color: var(--danger);
+  color: #b42318;
   font-weight: 600;
 }
 

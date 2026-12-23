@@ -13,7 +13,7 @@ require.cache[dbPath] = {
     return (await db.query(query, values)).rows
   } }
 }
-const { createFormLink, createSecondSignatureLink, getPupilFormLinks, revokeFormLink, openPublicForm, submitPublicForm, submitSecondSignature } = require('../dist/controllers/formLinkController.js')
+const { createFormLink, createSecondSignatureLink, getPupilFormLinks, getUnreturnedFormLinks, revokeFormLink, openPublicForm, submitPublicForm, submitSecondSignature } = require('../dist/controllers/formLinkController.js')
 const { getPupils } = require('../dist/controllers/pupilController.js')
 const { getConsent, getPupilConsents, createSchoolReferral } = require('../dist/controllers/consentController.js')
 const { referralFields, familyFields, validReferralData } = require('../dist/controllers/referralValidation.js')
@@ -403,4 +403,48 @@ test('form access follows the same class restrictions as pupil selection', async
     await getConsent({ user, params: { id } }, res)
     assert.equal(res.statusCode, status)
   }
+})
+
+test('unreturned form links are listed globally with class and response-status filtering', async () => {
+  const consentRow = await db.query(
+    'INSERT INTO consent_forms (pupil_id, data) VALUES ($1, $2::jsonb) RETURNING id',
+    [pupilId, JSON.stringify(consent())]
+  )
+  const secondFormId = consentRow.rows[0].id
+  await db.query(`
+    INSERT INTO form_links (
+      token_hash, form_type, pupil_id, pupil_name, class_name, created_by, expires_at,
+      used_at, revoked_at, consent_form_id, signature_field
+    ) VALUES
+      ('pending-a', 'psychological-intervention', $1, 'תלמיד בדיקה', 'א1', 1, now() + interval '7 days', NULL, NULL, NULL, NULL),
+      ('expired-a', 'therapy-referral', $1, 'תלמיד בדיקה', 'א1', 1, now() - interval '1 day', NULL, NULL, NULL, NULL),
+      ('pending-b', 'psychological-intervention', $2, 'תלמיד אחר', 'ב1', 1, now() + interval '7 days', NULL, NULL, NULL, NULL),
+      ('revoked-a', 'psychological-intervention', $1, 'תלמיד בדיקה', 'א1', 1, now() + interval '7 days', NULL, now(), NULL, NULL),
+      ('used-a', 'psychological-intervention', $1, 'תלמיד בדיקה', 'א1', 1, now() + interval '7 days', now(), NULL, NULL, NULL),
+      ('signature-a', 'psychological-intervention', $1, 'תלמיד בדיקה', 'א1', 1, now() + interval '7 days', NULL, NULL, $3, 'fatherSignature')
+  `, [pupilId, otherPupilId, secondFormId])
+  const inserted = await db.query(
+    "SELECT id, token_hash FROM form_links WHERE token_hash = ANY($1::text[])",
+    [['pending-a', 'expired-a', 'pending-b', 'revoked-a', 'used-a', 'signature-a']]
+  )
+  const insertedIds = new Set(inserted.rows.map(link => link.id))
+
+  const staffLinks = response()
+  await getUnreturnedFormLinks({ user: staff }, staffLinks)
+  assert.equal(staffLinks.statusCode, 200)
+  const relevantStaffLinks = staffLinks.body.filter(link => insertedIds.has(link.id))
+  assert.equal(relevantStaffLinks.length, 2)
+  assert.deepEqual(relevantStaffLinks.map(link => link.pupil_name), ['תלמיד בדיקה', 'תלמיד בדיקה'])
+  assert.deepEqual(relevantStaffLinks.map(link => link.status).sort(), ['expired', 'pending'])
+
+  const adminLinks = response()
+  await getUnreturnedFormLinks({ user: { ...staff, role: 'admin', grade: null } }, adminLinks)
+  assert.equal(adminLinks.statusCode, 200)
+  const relevantAdminLinks = adminLinks.body.filter(link => insertedIds.has(link.id))
+  assert.equal(relevantAdminLinks.length, 3)
+  assert.deepEqual(relevantAdminLinks.map(link => link.pupil_name).sort(), ['תלמיד אחר', 'תלמיד בדיקה', 'תלמיד בדיקה'])
+
+  const noClass = response()
+  await getUnreturnedFormLinks({ user: { ...staff, grade: null } }, noClass)
+  assert.equal(noClass.statusCode, 403)
 })

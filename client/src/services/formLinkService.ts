@@ -23,6 +23,16 @@ export type FormLink = {
   signature_field?: SignatureField | null
   status: 'pending' | 'used' | 'revoked' | 'expired' | 'superseded'
 }
+export type UnreturnedFormLink = {
+  id: string
+  form_type: FormType
+  pupil_id: string
+  pupil_name: string
+  class_name: string
+  created_at: string
+  expires_at: string
+  status: 'pending' | 'expired'
+}
 type PublicFormInfo = { pupil_name: string; class_name: string }
 type OpenPublicForm = (PublicFormInfo & { form_type: PublicFormType; mode?: undefined }) |
   (PublicFormInfo & { form_type: 'psychological-intervention'; mode: 'second-signature'; signature_field: SignatureField; data: ConsentData }) |
@@ -68,6 +78,12 @@ export async function createSecondSignatureLink(formId: string): Promise<FormLin
 export async function listFormLinks(pupilId: string): Promise<FormLink[]> {
   const response = await authFetch(`${API_BASE}/api/form-links/pupil/${encodeURIComponent(pupilId)}`)
   if (!response.ok) throw new Error(await errorMessage(response, 'שגיאה בטעינת הקישורים'))
+  return response.json()
+}
+
+export async function listUnreturnedFormLinks(): Promise<UnreturnedFormLink[]> {
+  const response = await authFetch(`${API_BASE}/api/form-links/pending`)
+  if (!response.ok) throw new Error(await errorMessage(response, 'שגיאה בטעינת הטפסים שטרם הוחזרו'))
   return response.json()
 }
 
