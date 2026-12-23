@@ -46,10 +46,7 @@ export async function getWeeklyActivity(req: AuthRequest, res: Response) {
                 JOIN teachers t ON t.user_id = ${targetUserId} AND t.name <> ''
                 CROSS JOIN bounds b
                 WHERE m.date >= b.first_week AND m.date < b.next_week
-                    AND EXISTS (
-                        SELECT 1 FROM unnest(m.participants) AS participant(name)
-                        WHERE position(t.name IN participant.name) > 0
-                    )
+                    AND position(t.name IN m.participants::text) > 0
                 UNION ALL
                 SELECT (l.created_at AT TIME ZONE 'Asia/Jerusalem')::date, 'forms'::text, l.id::text
                 FROM form_links l
@@ -136,14 +133,10 @@ export async function getWeeklyActivity(req: AuthRequest, res: Response) {
         console.error(`Failed to fetch weekly user activity (${failureStage})`, error)
         const errorCode = typeof error === 'object' && error !== null && 'code' in error &&
             typeof error.code === 'string' ? error.code : undefined
-        const errorDetail = errorCode === '42883' && req.user.role === 'admin' && error instanceof Error
-            ? error.message.slice(0, 240)
-            : undefined
         return res.status(500).json({
             error: 'שגיאה בטעינת הפעילות השבועית',
             error_stage: failureStage,
-            ...(errorCode ? { error_code: errorCode } : {}),
-            ...(errorDetail ? { error_detail: errorDetail } : {})
+            ...(errorCode ? { error_code: errorCode } : {})
         })
     }
 }

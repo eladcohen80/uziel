@@ -32,7 +32,7 @@ function response() {
 
 before(async () => {
   await db.exec(`
-    CREATE TABLE meetings (id UUID PRIMARY KEY, date DATE NOT NULL, participants TEXT[] NOT NULL);
+    CREATE TABLE meetings (id UUID PRIMARY KEY, date DATE NOT NULL, participants TEXT NOT NULL);
     CREATE TABLE teachers (id UUID PRIMARY KEY, name TEXT NOT NULL, user_id INTEGER);
     CREATE TABLE users (user_id INTEGER PRIMARY KEY, user_name TEXT NOT NULL);
     CREATE TABLE form_links (
@@ -59,8 +59,8 @@ before(async () => {
     INSERT INTO pupils_view VALUES ('${otherPupilId}', 'תלמיד אחר', 'א1');
     INSERT INTO teachers VALUES ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'דנה ישראלי', ${userId});
     INSERT INTO meetings VALUES
-      ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', current_date, ARRAY['מחנכ/ת- דנה ישראלי']),
-      ('dddddddd-dddd-4ddd-8ddd-dddddddddddd', current_date, ARRAY['מחנכ/ת- מורה אחרת']);
+      ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', current_date, 'מחנכ/ת- דנה ישראלי'),
+      ('dddddddd-dddd-4ddd-8ddd-dddddddddddd', current_date, 'מחנכ/ת- מורה אחרת');
     INSERT INTO form_links VALUES
       ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', ${userId}, now(), 'psychological-intervention', 'תלמידה', 'א1', NULL, NULL, NULL, NULL, now() + interval '7 days'),
       ('ffffffff-ffff-4fff-8fff-ffffffffffff', ${otherUserId}, now(), 'therapy-referral', 'תלמיד אחר', 'א1', NULL, NULL, NULL, NULL, now() + interval '7 days');
@@ -97,6 +97,16 @@ test('weekly activity requires an authenticated user', async () => {
   const res = response()
   await getWeeklyActivity({}, res)
   assert.equal(res.statusCode, 401)
+})
+
+test('participant matching handles both text and text-array database values', async () => {
+  const result = await db.query(`
+    SELECT
+      position('דנה ישראלי' IN 'מחנכ/ת- דנה ישראלי'::text) > 0 AS text_match,
+      position('דנה ישראלי' IN ARRAY['מחנכ/ת- דנה ישראלי']::text) > 0 AS array_match
+  `)
+  assert.equal(result.rows[0].text_match, true)
+  assert.equal(result.rows[0].array_match, true)
 })
 
 test('pupil edits are attributed to the user who saved them', async () => {

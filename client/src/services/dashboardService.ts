@@ -44,7 +44,7 @@ export async function getWeeklyActivity(userId?: number): Promise<DashboardActiv
   const query = userId === undefined ? '' : `?user_id=${encodeURIComponent(String(userId))}`
   const response = await authFetch(`${API_BASE}/api/dashboard/activity${query}`)
   if (!response.ok) {
-    const body: { error?: string; error_stage?: string; error_code?: string; error_detail?: string } = await response.json().catch(() => ({}))
+    const body: { error?: string; error_stage?: string; error_code?: string } = await response.json().catch(() => ({}))
     const fallback = response.status === 404
       ? 'נתיב הדשבורד לא נמצא בשרת; יש להפעיל או לפרוס את גרסת השרת העדכנית'
       : 'שגיאה בטעינת הפעילות השבועית'
@@ -56,8 +56,7 @@ export async function getWeeklyActivity(userId?: number): Promise<DashboardActiv
     }
     const stage = body.error_stage ? ` — ${stages[body.error_stage] ?? body.error_stage}` : ''
     const code = body.error_code ? `, DB ${body.error_code}` : ''
-    const detail = body.error_detail ? ` — ${body.error_detail}` : ''
-    throw new Error(`${body.error || fallback}${stage} (HTTP ${response.status}${code})${detail}`)
+    throw new Error(`${body.error || fallback}${stage} (HTTP ${response.status}${code})`)
   }
   return response.json()
 }
