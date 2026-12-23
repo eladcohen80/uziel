@@ -62,7 +62,7 @@ export default function Navbar({ searchValue, onSearchChange, searchPlaceholder 
               <NavLink to="/" className="navbar-home-desktop" onClick={close}>דף הבית</NavLink>
               <NavLink to="/teachers" onClick={close}>צוות</NavLink>
               <NavLink to="/pupiles" onClick={close}>תלמידים</NavLink>
-              {isAdmin && <NavLink to="/meetings" onClick={close}>פגישות</NavLink>}
+              <NavLink to="/meetings" onClick={close}>פגישות</NavLink>
               <NavLink to="/forms" onClick={close}>טפסים</NavLink>
               {isAdmin && <NavLink to="/lesson-plans" onClick={close}>מערכי שיעור</NavLink>}
             </>
