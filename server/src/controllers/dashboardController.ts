@@ -5,6 +5,7 @@ import { AuthRequest } from '../middleware/authMiddleware'
 export async function getWeeklyActivity(req: AuthRequest, res: Response) {
     if (!req.user) return res.status(401).json({ error: 'יש להתחבר כדי לצפות בפעילות' })
 
+    let failureStage = 'user-lookup'
     try {
         let targetUserId = req.user.user_id
         if (req.query.user_id !== undefined) {
@@ -21,6 +22,7 @@ export async function getWeeklyActivity(req: AuthRequest, res: Response) {
             if (!target.length) return res.status(404).json({ error: 'המשתמש לא נמצא' })
         }
 
+        failureStage = 'weekly-summary'
         const activity = await sql`
             WITH bounds AS (
                 SELECT
@@ -91,8 +93,8 @@ export async function getWeeklyActivity(req: AuthRequest, res: Response) {
         let formsSent: unknown[] = []
         let pupilChanges: unknown[] = []
         if (req.user.role === 'admin') {
-            const [forms, changes] = await Promise.all([
-                sql`
+            failureStage = 'forms-list'
+            formsSent = await sql`
                     SELECT l.id, l.created_at, l.form_type, l.pupil_name, l.class_name,
                         (l.consent_form_id IS NOT NULL) AS second_signature,
                         CASE WHEN l.used_at IS NOT NULL THEN 'used'
@@ -109,8 +111,9 @@ export async function getWeeklyActivity(req: AuthRequest, res: Response) {
                             (date_trunc('week', now() AT TIME ZONE 'Asia/Jerusalem') + interval '1 week')::date
                     ORDER BY l.created_at DESC
                     LIMIT 100
-                `,
-                sql`
+                `
+            failureStage = 'pupil-changes'
+            pupilChanges = await sql`
                     SELECT a.id, a.occurred_at, a.action, a.changed_fields, p.name AS pupil_name, p.class_name
                     FROM pupil_update_activity a
                     JOIN pupils_view p ON p.id = a.pupil_id
@@ -122,9 +125,6 @@ export async function getWeeklyActivity(req: AuthRequest, res: Response) {
                     ORDER BY a.occurred_at DESC
                     LIMIT 100
                 `
-            ])
-            formsSent = forms
-            pupilChanges = changes
         }
 
         const visibleActivity = req.user.role === 'admin'
@@ -133,8 +133,8 @@ export async function getWeeklyActivity(req: AuthRequest, res: Response) {
         res.setHeader('Cache-Control', 'no-store')
         return res.json({ weeks: visibleActivity, forms_sent: formsSent, pupil_changes: pupilChanges })
     } catch (error) {
-        console.error('Failed to fetch weekly user activity', error)
-        return res.status(500).json({ error: 'שגיאה בטעינת הפעילות השבועית' })
+        console.error(`Failed to fetch weekly user activity (${failureStage})`, error)
+        return res.status(500).json({ error: 'שגיאה בטעינת הפעילות השבועית', error_stage: failureStage })
     }
 }
 
