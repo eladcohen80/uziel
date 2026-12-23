@@ -110,8 +110,10 @@ export default function Homepage() {
 
   const weeklyActivity = activity?.weeks ?? []
   const weeks = [...new Set(weeklyActivity.map(item => item.week_start))]
-  const visibleMetrics = isAdmin ? activityMetrics : activityMetrics.filter(metric => metric.key !== 'lesson_plans')
   const selectedUser = users.find(item => String(item.user_id) === selectedUserId)
+  const selectedUserRole = selectedUserId === ownUserId ? user?.role : selectedUser?.role
+  const canViewLessonPlans = selectedUserRole === 'admin'
+  const visibleMetrics = canViewLessonPlans ? activityMetrics : activityMetrics.filter(metric => metric.key !== 'lesson_plans')
   const selectedUserName = selectedUser?.user_name ??
     (selectedUserId === ownUserId ? user?.user_name : undefined) ?? 'המשתמש הנבחר'
 

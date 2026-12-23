@@ -38,6 +38,7 @@ export type DashboardActivity = {
 export type DashboardUser = {
   user_id: number
   user_name: string
+  role: string
 }
 
 export async function getWeeklyActivity(userId?: number): Promise<DashboardActivity> {

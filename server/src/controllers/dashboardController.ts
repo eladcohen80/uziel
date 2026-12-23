@@ -8,6 +8,7 @@ export async function getWeeklyActivity(req: AuthRequest, res: Response) {
     let failureStage = 'user-lookup'
     try {
         let targetUserId = req.user.user_id
+        let targetUserRole = req.user.role
         if (req.query.user_id !== undefined) {
             if (req.user.role !== 'admin') return res.status(403).json({ error: 'אין הרשאה לצפות בפעילות של משתמש אחר' })
             if (typeof req.query.user_id !== 'string' || !/^[1-9]\d*$/.test(req.query.user_id)) {
@@ -18,8 +19,9 @@ export async function getWeeklyActivity(req: AuthRequest, res: Response) {
         }
 
         if (req.user.role === 'admin') {
-            const target = await sql`SELECT user_id FROM users WHERE user_id = ${targetUserId}`
+            const target = await sql`SELECT user_id, role FROM users WHERE user_id = ${targetUserId}`
             if (!target.length) return res.status(404).json({ error: 'המשתמש לא נמצא' })
+            targetUserRole = target[0].role
         }
 
         failureStage = 'weekly-summary'
@@ -124,7 +126,7 @@ export async function getWeeklyActivity(req: AuthRequest, res: Response) {
                 `
         }
 
-        const visibleActivity = req.user.role === 'admin'
+        const visibleActivity = targetUserRole === 'admin'
             ? activity
             : activity.filter(item => item.metric !== 'lesson_plans')
         res.setHeader('Cache-Control', 'no-store')
@@ -146,7 +148,7 @@ export async function listDashboardUsers(req: AuthRequest, res: Response) {
     if (req.user.role !== 'admin') return res.status(403).json({ error: 'אין הרשאה לצפות ברשימת המשתמשים' })
 
     try {
-        const users = await sql`SELECT user_id, user_name FROM users ORDER BY user_name`
+        const users = await sql`SELECT user_id, user_name, role FROM users ORDER BY user_name`
         res.setHeader('Cache-Control', 'no-store')
         return res.json(users)
     } catch (error) {

@@ -34,7 +34,7 @@ before(async () => {
   await db.exec(`
     CREATE TABLE meetings (id UUID PRIMARY KEY, date DATE NOT NULL, participants TEXT NOT NULL);
     CREATE TABLE teachers (id UUID PRIMARY KEY, name TEXT NOT NULL, user_id INTEGER);
-    CREATE TABLE users (user_id INTEGER PRIMARY KEY, user_name TEXT NOT NULL);
+    CREATE TABLE users (user_id INTEGER PRIMARY KEY, user_name TEXT NOT NULL, role TEXT NOT NULL);
     CREATE TABLE form_links (
       id UUID PRIMARY KEY, created_by INTEGER, created_at TIMESTAMPTZ NOT NULL, form_type TEXT,
       pupil_name TEXT, class_name TEXT, consent_form_id UUID, signature_field TEXT,
@@ -52,7 +52,7 @@ before(async () => {
       Otherresponse TEXT, Notes TEXT, avatar_url TEXT
     );
     CREATE TABLE pupils_view (id UUID, name TEXT, class_name TEXT);
-    INSERT INTO users VALUES (7, 'משתמשת בדיקה'), (8, 'משתמש אחר');
+    INSERT INTO users VALUES (7, 'משתמשת בדיקה', 'user'), (8, 'משתמש אחר', 'user'), (9, 'אדמין נוסף', 'admin');
     INSERT INTO pupils VALUES ('${pupilId}', 'תלמידה', 2025, '1', '', '', '', '', '', '');
     INSERT INTO pupils VALUES ('${otherPupilId}', 'תלמיד אחר', 2025, '1', '', '', '', '', '', '');
     INSERT INTO pupils_view VALUES ('${pupilId}', 'תלמידה', 'א1');
@@ -67,7 +67,8 @@ before(async () => {
     INSERT INTO lesson_plans VALUES
       ('11111111-1111-4111-8111-111111111111', '${planId}', ${userId}, now()),
       ('22222222-2222-4222-8222-222222222222', '${planId}', ${userId}, now()),
-      ('33333333-3333-4333-8333-333333333333', NULL, ${otherUserId}, now());
+      ('33333333-3333-4333-8333-333333333333', NULL, ${otherUserId}, now()),
+      ('88888888-8888-4888-8888-888888888888', NULL, 9, now());
     INSERT INTO pupil_update_activity (id, user_id, pupil_id, action, changed_fields, occurred_at) VALUES
       ('44444444-4444-4444-8444-444444444444', ${userId}, '${pupilId}', 'updated', ARRAY['Notes'], now()),
       ('55555555-5555-4555-8555-555555555555', ${otherUserId}, '${otherPupilId}', 'updated', ARRAY['Diagnosis'], now());
@@ -161,11 +162,23 @@ test('only admins may view another users activity and details', async () => {
     query: { user_id: String(otherUserId) }
   }, adminView)
   assert.equal(adminView.statusCode, 200)
-  assert.equal(adminView.body.weeks.length, 32)
+  assert.equal(adminView.body.weeks.length, 24)
+  assert.ok(adminView.body.weeks.every(row => row.metric !== 'lesson_plans'))
   assert.equal(adminView.body.forms_sent.length, 1)
   assert.equal(adminView.body.forms_sent[0].pupil_name, 'תלמיד אחר')
   assert.equal(adminView.body.pupil_changes.length, 1)
   assert.equal(adminView.body.pupil_changes[0].changed_fields[0], 'Diagnosis')
+
+  const adminUserView = response()
+  await getWeeklyActivity({
+    user: { user_id: userId, role: 'admin' },
+    query: { user_id: '9' }
+  }, adminUserView)
+  assert.equal(adminUserView.statusCode, 200)
+  assert.equal(adminUserView.body.weeks.length, 32)
+  assert.equal(adminUserView.body.weeks.find(row =>
+    row.metric === 'lesson_plans' && row.week_start === adminUserView.body.weeks.at(-1).week_start
+  ).count, 1)
 })
 
 test('the dashboard user list is admin-only', async () => {
@@ -176,5 +189,5 @@ test('the dashboard user list is admin-only', async () => {
   const allowed = response()
   await listDashboardUsers({ user: { user_id: userId, role: 'admin' } }, allowed)
   assert.equal(allowed.statusCode, 200)
-  assert.equal(allowed.body.length, 2)
+  assert.equal(allowed.body.length, 3)
 })
