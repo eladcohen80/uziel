@@ -13,6 +13,10 @@ function formatMeetingDate(date: string): string {
   return new Date(date).toLocaleDateString('he-IL')
 }
 
+function meetingCountLabel(count: number): string {
+  return count === 1 ? 'פגישה אחת' : `${count} פגישות`
+}
+
 export default function MeetingsPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -76,6 +80,15 @@ export default function MeetingsPage() {
   const classes = useMemo(() => [...new Set(filteredPupils.map(pupil => pupil.className))]
     .sort((a, b) => classSortIndex(a) - classSortIndex(b) || a.localeCompare(b, 'he')),
   [filteredPupils])
+
+  const meetingCountsByClass = useMemo(() => {
+    const counts: Record<string, number> = {}
+    for (const meeting of meetings) {
+      const className = pupilsById[meeting.pupil_id]?.className
+      if (className) counts[className] = (counts[className] ?? 0) + 1
+    }
+    return counts
+  }, [meetings, pupilsById])
 
   const pupilsInSelectedClass = useMemo(
     () => filteredPupils.filter(pupil => pupil.className === selectedClass),
@@ -169,6 +182,7 @@ export default function MeetingsPage() {
         <section aria-label="בחירת כיתה" className="meeting-card-grid meeting-class-grid">
           {classes.map(className => {
             const pupilCount = filteredPupils.filter(pupil => pupil.className === className).length
+            const meetingCount = meetingCountsByClass[className] ?? 0
             return (
               <button
                 type="button"
@@ -181,6 +195,7 @@ export default function MeetingsPage() {
               >
                 <span className="meeting-class-name">{classLabel(className)}</span>
                 <span className="lesson-plan-count meeting-class-count">{pupilCount} תלמידים</span>
+                <span className="meeting-class-meeting-count">{meetingCountLabel(meetingCount)}</span>
               </button>
             )
           })}
