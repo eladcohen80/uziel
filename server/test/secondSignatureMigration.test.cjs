@@ -1,6 +1,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { PGlite } = require('@electric-sql/pglite')
+const jwt = require('jsonwebtoken')
 
 test('a version 8 database applies current schema migrations on startup', async () => {
   const db = new PGlite()
@@ -24,6 +25,7 @@ test('a version 8 database applies current schema migrations on startup', async 
     } }
   }
   process.env.VERCEL = '1'
+  process.env.JWT_SECRET = 'dashboard-migration-test-secret'
   const app = require('../dist/app.js').default
   const server = await new Promise(resolve => {
     const listener = app.listen(0, '127.0.0.1', () => resolve(listener))
@@ -43,6 +45,32 @@ test('a version 8 database applies current schema migrations on startup', async 
     const pupilActivityColumns = await db.query("SELECT column_name FROM information_schema.columns WHERE table_name = 'pupil_update_activity'")
     assert.ok(pupilActivityColumns.rows.some(row => row.column_name === 'action'))
     assert.ok(pupilActivityColumns.rows.some(row => row.column_name === 'changed_fields'))
+    const user = await db.query(
+      "INSERT INTO users (user_name, email, password, role) VALUES ('Dashboard Test', 'dashboard@test.local', 'hashed-password', 'user') RETURNING user_id"
+    )
+    const token = jwt.sign({ user_id: user.rows[0].user_id, email: 'dashboard@test.local' }, process.env.JWT_SECRET)
+    const dashboard = await fetch(`http://127.0.0.1:${address.port}/api/dashboard/activity`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+    assert.equal(dashboard.status, 200)
+    const dashboardData = await dashboard.json()
+    assert.equal(dashboardData.weeks.length, 24)
+    assert.ok(dashboardData.weeks.every(row => row.metric !== 'lesson_plans'))
+    const admin = await db.query(
+      "INSERT INTO users (user_name, email, password, role) VALUES ('Dashboard Admin', 'dashboard-admin@test.local', 'hashed-password', 'admin') RETURNING user_id"
+    )
+    const adminToken = jwt.sign(
+      { user_id: admin.rows[0].user_id, email: 'dashboard-admin@test.local' },
+      process.env.JWT_SECRET
+    )
+    const adminDashboard = await fetch(`http://127.0.0.1:${address.port}/api/dashboard/activity?user_id=${admin.rows[0].user_id}`, {
+      headers: { Authorization: `Bearer ${adminToken}` }
+    })
+    assert.equal(adminDashboard.status, 200)
+    const adminData = await adminDashboard.json()
+    assert.equal(adminData.weeks.length, 32)
+    assert.deepEqual(adminData.forms_sent, [])
+    assert.deepEqual(adminData.pupil_changes, [])
     const lessonPlanColumns = await db.query("SELECT column_name FROM information_schema.columns WHERE table_name = 'lesson_plans'")
     assert.deepEqual(
       lessonPlanColumns.rows.map(row => row.column_name).sort(),

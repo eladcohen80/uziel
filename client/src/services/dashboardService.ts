@@ -45,7 +45,10 @@ export async function getWeeklyActivity(userId?: number): Promise<DashboardActiv
   const response = await authFetch(`${API_BASE}/api/dashboard/activity${query}`)
   if (!response.ok) {
     const body: { error?: string } = await response.json().catch(() => ({}))
-    throw new Error(body.error || 'שגיאה בטעינת הפעילות השבועית')
+    const fallback = response.status === 404
+      ? 'נתיב הדשבורד לא נמצא בשרת; יש להפעיל או לפרוס את גרסת השרת העדכנית'
+      : 'שגיאה בטעינת הפעילות השבועית'
+    throw new Error(`${body.error || fallback} (HTTP ${response.status})`)
   }
   return response.json()
 }
