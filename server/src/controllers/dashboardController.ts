@@ -134,7 +134,13 @@ export async function getWeeklyActivity(req: AuthRequest, res: Response) {
         return res.json({ weeks: visibleActivity, forms_sent: formsSent, pupil_changes: pupilChanges })
     } catch (error) {
         console.error(`Failed to fetch weekly user activity (${failureStage})`, error)
-        return res.status(500).json({ error: 'שגיאה בטעינת הפעילות השבועית', error_stage: failureStage })
+        const errorCode = typeof error === 'object' && error !== null && 'code' in error &&
+            typeof error.code === 'string' ? error.code : undefined
+        return res.status(500).json({
+            error: 'שגיאה בטעינת הפעילות השבועית',
+            error_stage: failureStage,
+            ...(errorCode ? { error_code: errorCode } : {})
+        })
     }
 }
 
