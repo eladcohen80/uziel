@@ -82,9 +82,19 @@ export const createPupil = async (req: AuthRequest, res: Response) => {
     }
     try {
         const newPupil = await sql`
-            INSERT INTO pupils (name, startYearGrade1, class_suffix, Integration, Diagnosis, Educationalresponse, Emotionalresponse, Otherresponse, Notes, avatar_url)
-            VALUES (${name}, ${startYearGrade1}, ${classSuffix(className)}, ${Integration}, ${Diagnosis}, ${Educationalresponse}, ${Emotionalresponse}, ${Otherresponse}, ${Notes}, ${avatarUrl})
-            RETURNING *
+            WITH created AS (
+                INSERT INTO pupils (name, startYearGrade1, class_suffix, Integration, Diagnosis, Educationalresponse, Emotionalresponse, Otherresponse, Notes, avatar_url)
+                VALUES (${name}, ${startYearGrade1}, ${classSuffix(className)}, ${Integration}, ${Diagnosis}, ${Educationalresponse}, ${Emotionalresponse}, ${Otherresponse}, ${Notes}, ${avatarUrl})
+                RETURNING *
+            ), logged AS (
+                INSERT INTO pupil_update_activity (user_id, pupil_id, action, changed_fields)
+                SELECT ${req.user!.user_id}, id, 'created',
+                    ARRAY['name', 'class', 'Integration', 'Diagnosis', 'Educationalresponse', 'Emotionalresponse', 'Otherresponse', 'Notes']::text[]
+                FROM created
+                RETURNING pupil_id
+            )
+            SELECT created.* FROM created
+            JOIN logged ON logged.pupil_id = created.id
         `
         res.status(201).json(newPupil[0])
     } catch (error) {
@@ -103,10 +113,35 @@ export const updatePupil = async (req: AuthRequest, res: Response) => {
     if (startYearGrade1 === null) return res.status(400).json({ error: 'Start year required for this class' })
     try {
         const updatedPupil = await sql`
-            UPDATE pupils
-            SET name = ${name}, startYearGrade1 = ${startYearGrade1}, class_suffix = ${classSuffix(className)}, Integration = ${Integration}, Diagnosis = ${Diagnosis}, Educationalresponse = ${Educationalresponse}, Emotionalresponse = ${Emotionalresponse}, Otherresponse = ${Otherresponse}, Notes = ${Notes}
-            WHERE id = ${id} AND (${cls}::text IS NULL OR id IN (SELECT id FROM pupils_view WHERE class_name = ${cls}::text))
-            RETURNING *
+            WITH existing AS (
+                SELECT p.* FROM pupils p
+                WHERE p.id = ${id} AND (${cls}::text IS NULL OR p.id IN (SELECT id FROM pupils_view WHERE class_name = ${cls}::text))
+                FOR UPDATE
+            ), updated AS (
+                UPDATE pupils p
+                SET name = ${name}, startYearGrade1 = ${startYearGrade1}, class_suffix = ${classSuffix(className)}, Integration = ${Integration}, Diagnosis = ${Diagnosis}, Educationalresponse = ${Educationalresponse}, Emotionalresponse = ${Emotionalresponse}, Otherresponse = ${Otherresponse}, Notes = ${Notes}
+                FROM existing
+                WHERE p.id = existing.id
+                RETURNING p.*
+            ), changed AS (
+                SELECT updated.id, ARRAY_REMOVE(ARRAY[
+                    CASE WHEN existing.name IS DISTINCT FROM updated.name THEN 'name' END,
+                    CASE WHEN existing.startyeargrade1 IS DISTINCT FROM updated.startyeargrade1 OR existing.class_suffix IS DISTINCT FROM updated.class_suffix THEN 'class' END,
+                    CASE WHEN existing.integration IS DISTINCT FROM updated.integration THEN 'Integration' END,
+                    CASE WHEN existing.diagnosis IS DISTINCT FROM updated.diagnosis THEN 'Diagnosis' END,
+                    CASE WHEN existing.educationalresponse IS DISTINCT FROM updated.educationalresponse THEN 'Educationalresponse' END,
+                    CASE WHEN existing.emotionalresponse IS DISTINCT FROM updated.emotionalresponse THEN 'Emotionalresponse' END,
+                    CASE WHEN existing.otherresponse IS DISTINCT FROM updated.otherresponse THEN 'Otherresponse' END,
+                    CASE WHEN existing.notes IS DISTINCT FROM updated.notes THEN 'Notes' END
+                ]::text[], NULL) AS changed_fields
+                FROM updated JOIN existing ON existing.id = updated.id
+            ), logged AS (
+                INSERT INTO pupil_update_activity (user_id, pupil_id, action, changed_fields)
+                SELECT ${req.user!.user_id}, id, 'updated', changed_fields FROM changed
+                RETURNING pupil_id
+            )
+            SELECT updated.* FROM updated
+            JOIN logged ON logged.pupil_id = updated.id
         `
         if (updatedPupil.length === 0) {
             return res.status(404).json({ error: 'Pupil not found' })

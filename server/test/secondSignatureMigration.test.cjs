@@ -37,7 +37,12 @@ test('a version 8 database applies current schema migrations on startup', async 
     const columns = await db.query("SELECT column_name FROM information_schema.columns WHERE table_name = 'form_links' AND column_name IN ('consent_form_id', 'signature_field')")
     assert.deepEqual(columns.rows.map(row => row.column_name).sort(), ['consent_form_id', 'signature_field'])
     const version = await db.query("SELECT value FROM app_meta WHERE key = 'schema_version'")
-    assert.equal(version.rows[0].value, '12')
+    assert.equal(version.rows[0].value, '14')
+    const pupilActivityTable = await db.query("SELECT to_regclass('pupil_update_activity') AS table_name")
+    assert.equal(pupilActivityTable.rows[0].table_name, 'pupil_update_activity')
+    const pupilActivityColumns = await db.query("SELECT column_name FROM information_schema.columns WHERE table_name = 'pupil_update_activity'")
+    assert.ok(pupilActivityColumns.rows.some(row => row.column_name === 'action'))
+    assert.ok(pupilActivityColumns.rows.some(row => row.column_name === 'changed_fields'))
     const lessonPlanColumns = await db.query("SELECT column_name FROM information_schema.columns WHERE table_name = 'lesson_plans'")
     assert.deepEqual(
       lessonPlanColumns.rows.map(row => row.column_name).sort(),

@@ -510,12 +510,18 @@ export default function ConsentFormsPage() {
             <h3>קישורים שנוצרו</h3>
             {loading ? <p>טוען קישורים...</p> : !links.some(link => link.form_type === formType) ? <p>לא נוצרו קישורים לתלמיד/ה.</p> :
               <ul>{links.filter(link => link.form_type === formType).map(link => {
-                const status = { used: 'נשלח', revoked: 'בוטל', expired: 'פג תוקף', pending: 'ממתין לשליחה', superseded: 'הטופס כבר נחתם' }[link.status]
+                const status = { used: 'נשלח', revoked: 'בוטל', expired: 'פג תוקף', pending: 'נשלח — ממתין להחזרה', superseded: 'הטופס כבר נחתם' }[link.status]
                 return <li key={link.id}>
                   {link.consent_form_id ? 'חתימת הורה נוסף' : 'מילוי טופס חדש'} — נוצר {new Date(link.created_at).toLocaleString('he-IL')} — {status} — תוקף עד {new Date(link.expires_at).toLocaleString('he-IL')}
                   {link.status === 'pending' && <button type="button" disabled={busy} onClick={() => revoke(link.id)}>ביטול קישור</button>}
                 </li>
               })}</ul>}
+            {selectedPupil && links.filter(link => link.form_type === formType &&
+              !link.consent_form_id && (link.status === 'pending' || link.status === 'expired')).map(link =>
+                <p className="form-pending-warning" role="status" key={`pending-${link.id}`}>
+                  טופס {formTypes.find(type => type.id === link.form_type)?.name} לתלמיד/ה {selectedPupil.name} נשלח וטרם הוחזר.
+                  {link.status === 'expired' && ' הקישור פג תוקף.'}
+                </p>)}
           </section>}
           <div className="consent-list">
             <h2>טפסים שהתקבלו</h2>

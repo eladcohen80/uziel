@@ -9,6 +9,7 @@ import consentRoutes from './routes/consentRoutes'
 import formLinkRoutes from './routes/formLinkRoutes'
 import publicFormRoutes from './routes/publicFormRoutes'
 import lessonPlanRoutes from './routes/lessonPlanRoutes'
+import dashboardRoutes from './routes/dashboardRoutes'
 
 const app = express()
 app.use('/api/consent-forms', express.json({ limit: '1mb' }))
@@ -56,6 +57,7 @@ app.use('/api/consent-forms', consentRoutes)
 app.use('/api/form-links', formLinkRoutes)
 app.use('/api/public-forms', publicFormRoutes)
 app.use('/api/lesson-plans', lessonPlanRoutes)
+app.use('/api/dashboard', dashboardRoutes)
 app.use('/api', cloudinaryRoutes)
 
 // מתעלם משגיאות "כבר קיים" - קורה כשכמה serverless functions מאתחלות את מסד הנתונים במקביל ב-Vercel
@@ -89,7 +91,7 @@ async function initDbWithRetry(attempts = 3) {
 // כדי למנוע התנגשויות קטלוג כשכמה serverless functions עולים במקביל ב-Vercel
 // 2 = הרשאות אנשי צוות: עמודת role ב-teachers (user/superuser/admin)
 // 3 = טבלת meetings: פגישות של תלמידים
-const SCHEMA_VERSION = 12
+const SCHEMA_VERSION = 14
 
 async function initDb() {
     await sql`
@@ -223,6 +225,19 @@ async function initDb() {
     `
     await sql`ALTER TABLE lesson_plans ADD COLUMN IF NOT EXISTS public_id TEXT`
     await sql`ALTER TABLE lesson_plans ADD COLUMN IF NOT EXISTS plan_id UUID`
+    await sql`
+        CREATE TABLE IF NOT EXISTS pupil_update_activity (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+            pupil_id UUID NOT NULL REFERENCES pupils(id) ON DELETE CASCADE,
+            action TEXT NOT NULL DEFAULT 'updated',
+            changed_fields TEXT[] NOT NULL DEFAULT ARRAY[]::text[],
+            occurred_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+    `
+    await sql`ALTER TABLE pupil_update_activity ADD COLUMN IF NOT EXISTS action TEXT NOT NULL DEFAULT 'updated'`
+    await sql`ALTER TABLE pupil_update_activity ADD COLUMN IF NOT EXISTS changed_fields TEXT[] NOT NULL DEFAULT ARRAY[]::text[]`
+    await sql`CREATE INDEX IF NOT EXISTS pupil_update_activity_user_time_idx ON pupil_update_activity (user_id, occurred_at)`
     await sql`UPDATE lesson_plans SET plan_id = id WHERE plan_id IS NULL`
     await sql`ALTER TABLE consent_forms ADD COLUMN IF NOT EXISTS form_type TEXT NOT NULL DEFAULT 'psychological-intervention'`
     await sql`ALTER TABLE form_links ADD COLUMN IF NOT EXISTS consent_form_id UUID REFERENCES consent_forms(id) ON DELETE CASCADE`

@@ -1,0 +1,153 @@
+import { Response } from 'express'
+import sql from '../db'
+import { AuthRequest } from '../middleware/authMiddleware'
+
+export async function getWeeklyActivity(req: AuthRequest, res: Response) {
+    if (!req.user) return res.status(401).json({ error: 'יש להתחבר כדי לצפות בפעילות' })
+
+    try {
+        let targetUserId = req.user.user_id
+        if (req.query.user_id !== undefined) {
+            if (req.user.role !== 'admin') return res.status(403).json({ error: 'אין הרשאה לצפות בפעילות של משתמש אחר' })
+            if (typeof req.query.user_id !== 'string' || !/^[1-9]\d*$/.test(req.query.user_id)) {
+                return res.status(400).json({ error: 'מזהה משתמש לא תקין' })
+            }
+            targetUserId = Number(req.query.user_id)
+            if (!Number.isSafeInteger(targetUserId)) return res.status(400).json({ error: 'מזהה משתמש לא תקין' })
+        }
+
+        if (req.user.role === 'admin') {
+            const target = await sql`SELECT user_id FROM users WHERE user_id = ${targetUserId}`
+            if (!target.length) return res.status(404).json({ error: 'המשתמש לא נמצא' })
+        }
+
+        const activity = await sql`
+            WITH bounds AS (
+                SELECT
+                    (date_trunc('week', now() AT TIME ZONE 'Asia/Jerusalem') - interval '7 weeks')::date AS first_week,
+                    date_trunc('week', now() AT TIME ZONE 'Asia/Jerusalem')::date AS current_week,
+                    (date_trunc('week', now() AT TIME ZONE 'Asia/Jerusalem') + interval '1 week')::date AS next_week
+            ),
+            weeks AS (
+                SELECT generate_series(first_week::timestamp, current_week::timestamp, interval '1 week')::date AS week_start
+                FROM bounds
+            ),
+            lesson_plans_by_user AS (
+                SELECT COALESCE(plan_id, id) AS plan_id, MIN(uploaded_at) AS created_at
+                FROM lesson_plans
+                WHERE uploaded_by = ${targetUserId}
+                GROUP BY COALESCE(plan_id, id)
+            ),
+            activity AS (
+                SELECT m.date AS activity_date, 'meetings'::text AS metric, m.id::text AS event_id
+                FROM meetings m
+                JOIN teachers t ON t.user_id = ${targetUserId} AND t.name <> ''
+                CROSS JOIN bounds b
+                WHERE m.date >= b.first_week AND m.date < b.next_week
+                    AND EXISTS (
+                        SELECT 1 FROM unnest(m.participants) AS participant(name)
+                        WHERE position(t.name IN participant.name) > 0
+                    )
+                UNION ALL
+                SELECT (l.created_at AT TIME ZONE 'Asia/Jerusalem')::date, 'forms'::text, l.id::text
+                FROM form_links l
+                CROSS JOIN bounds b
+                WHERE l.created_by = ${targetUserId}
+                    AND (l.created_at AT TIME ZONE 'Asia/Jerusalem')::date >= b.first_week
+                    AND (l.created_at AT TIME ZONE 'Asia/Jerusalem')::date < b.next_week
+                UNION ALL
+                SELECT (p.created_at AT TIME ZONE 'Asia/Jerusalem')::date, 'lesson_plans'::text, p.plan_id::text
+                FROM lesson_plans_by_user p
+                CROSS JOIN bounds b
+                WHERE (p.created_at AT TIME ZONE 'Asia/Jerusalem')::date >= b.first_week
+                    AND (p.created_at AT TIME ZONE 'Asia/Jerusalem')::date < b.next_week
+                UNION ALL
+                SELECT (p.occurred_at AT TIME ZONE 'Asia/Jerusalem')::date, 'pupil_updates'::text, p.id::text
+                FROM pupil_update_activity p
+                CROSS JOIN bounds b
+                WHERE p.user_id = ${targetUserId}
+                    AND (p.occurred_at AT TIME ZONE 'Asia/Jerusalem')::date >= b.first_week
+                    AND (p.occurred_at AT TIME ZONE 'Asia/Jerusalem')::date < b.next_week
+            ),
+            metrics AS (
+                SELECT * FROM (VALUES
+                    ('meetings'::text),
+                    ('forms'::text),
+                    ('lesson_plans'::text),
+                    ('pupil_updates'::text)
+                ) AS items(metric)
+            )
+            SELECT to_char(w.week_start, 'YYYY-MM-DD') AS week_start, m.metric, COUNT(a.event_id)::int AS count
+            FROM weeks w
+            CROSS JOIN metrics m
+            LEFT JOIN activity a
+                ON a.metric = m.metric
+                AND a.activity_date >= w.week_start
+                AND a.activity_date < w.week_start + 7
+            GROUP BY w.week_start, m.metric
+            ORDER BY w.week_start, m.metric
+        `
+
+        let formsSent: unknown[] = []
+        let pupilChanges: unknown[] = []
+        if (req.user.role === 'admin') {
+            const [forms, changes] = await Promise.all([
+                sql`
+                    SELECT l.id, l.created_at, l.form_type, l.pupil_name, l.class_name,
+                        (l.consent_form_id IS NOT NULL) AS second_signature,
+                        CASE WHEN l.used_at IS NOT NULL THEN 'used'
+                            WHEN l.revoked_at IS NOT NULL THEN 'revoked'
+                            WHEN l.expires_at <= now() THEN 'expired'
+                            WHEN l.consent_form_id IS NOT NULL AND COALESCE(c.data->>l.signature_field, '') <> '' THEN 'superseded'
+                            ELSE 'pending' END AS status
+                    FROM form_links l
+                    LEFT JOIN consent_forms c ON c.id = l.consent_form_id
+                    WHERE l.created_by = ${targetUserId}
+                        AND (l.created_at AT TIME ZONE 'Asia/Jerusalem')::date >=
+                            (date_trunc('week', now() AT TIME ZONE 'Asia/Jerusalem') - interval '7 weeks')::date
+                        AND (l.created_at AT TIME ZONE 'Asia/Jerusalem')::date <
+                            (date_trunc('week', now() AT TIME ZONE 'Asia/Jerusalem') + interval '1 week')::date
+                    ORDER BY l.created_at DESC
+                    LIMIT 100
+                `,
+                sql`
+                    SELECT a.id, a.occurred_at, a.action, a.changed_fields, p.name AS pupil_name, p.class_name
+                    FROM pupil_update_activity a
+                    JOIN pupils_view p ON p.id = a.pupil_id
+                    WHERE a.user_id = ${targetUserId}
+                        AND (a.occurred_at AT TIME ZONE 'Asia/Jerusalem')::date >=
+                            (date_trunc('week', now() AT TIME ZONE 'Asia/Jerusalem') - interval '7 weeks')::date
+                        AND (a.occurred_at AT TIME ZONE 'Asia/Jerusalem')::date <
+                            (date_trunc('week', now() AT TIME ZONE 'Asia/Jerusalem') + interval '1 week')::date
+                    ORDER BY a.occurred_at DESC
+                    LIMIT 100
+                `
+            ])
+            formsSent = forms
+            pupilChanges = changes
+        }
+
+        const visibleActivity = req.user.role === 'admin'
+            ? activity
+            : activity.filter(item => item.metric !== 'lesson_plans')
+        res.setHeader('Cache-Control', 'no-store')
+        return res.json({ weeks: visibleActivity, forms_sent: formsSent, pupil_changes: pupilChanges })
+    } catch (error) {
+        console.error('Failed to fetch weekly user activity', error)
+        return res.status(500).json({ error: 'שגיאה בטעינת הפעילות השבועית' })
+    }
+}
+
+export async function listDashboardUsers(req: AuthRequest, res: Response) {
+    if (!req.user) return res.status(401).json({ error: 'יש להתחבר כדי לצפות בפעילות' })
+    if (req.user.role !== 'admin') return res.status(403).json({ error: 'אין הרשאה לצפות ברשימת המשתמשים' })
+
+    try {
+        const users = await sql`SELECT user_id, user_name FROM users ORDER BY user_name`
+        res.setHeader('Cache-Control', 'no-store')
+        return res.json(users)
+    } catch (error) {
+        console.error('Failed to fetch dashboard users', error)
+        return res.status(500).json({ error: 'שגיאה בטעינת המשתמשים' })
+    }
+}
