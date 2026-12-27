@@ -178,7 +178,7 @@ export default function LessonPlansPage() {
     setPreviewLoading(true)
     try {
       const downloadUrl = getLessonPlanFileDownloadUrl(planId, file.public_id)
-      const blob = await getCachedFile(downloadUrl, authFetch)
+      const blob = await getCachedFile(downloadUrl, url => authFetch(url, {}, false))
       const objectUrl = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }))
       setPreview({ fileName: file.file_name, url: objectUrl, file })
     } catch (previewFailure) {
@@ -198,7 +198,7 @@ export default function LessonPlansPage() {
     setPreviewError('')
     try {
       const downloadUrl = getLessonPlanFileDownloadUrl(planId, file.public_id)
-      await getCachedFile(downloadUrl, authFetch).then(blob => {
+      await getCachedFile(downloadUrl, url => authFetch(url, {}, false)).then(blob => {
         const objectUrl = URL.createObjectURL(blob)
         const anchor = document.createElement('a')
         anchor.href = objectUrl

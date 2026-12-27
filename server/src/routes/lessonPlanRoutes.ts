@@ -98,7 +98,7 @@ router.get('/:id/download', async (req: AuthRequest, res: Response) => {
             sourceResponse = await fetch(sourceUrl)
         }
         if (!sourceResponse.ok) {
-            return res.status(sourceResponse.status).json({ error: 'לא ניתן להוריד את הקובץ מאחסון הקבצים' })
+            return res.status(502).json({ error: 'לא ניתן להוריד את הקובץ מאחסון הקבצים' })
         }
 
         const bytes = Buffer.from(await sourceResponse.arrayBuffer())
