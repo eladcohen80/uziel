@@ -94,11 +94,64 @@ export async function getWeeklyActivity(req: AuthRequest, res: Response) {
 
         let formsSent: unknown[] = []
         let pupilChanges: unknown[] = []
-        if (req.user.role === 'admin') {
-            failureStage = 'forms-list'
-            formsSent = await sql`
+        let meetings: unknown[] = []
+        let lessonPlans: unknown[] = []
+        failureStage = 'meetings-list'
+        meetings = await sql`
+            SELECT m.id, m.date, m.subject, m.participants, m.summary, m.recommendation,
+                m.pupil_id, p.name AS pupil_name, p.class_name,
+                to_char(
+                    m.date - ((extract(dow from m.date)::integer - 6 + 7) % 7),
+                    'YYYY-MM-DD'
+                ) AS week_start
+            FROM meetings m
+            JOIN pupils_view p ON p.id = m.pupil_id
+            JOIN teachers t ON t.user_id = ${targetUserId} AND t.name <> ''
+            WHERE m.date >=
+                (((now() AT TIME ZONE 'Asia/Jerusalem')::date -
+                    ((extract(dow from (now() AT TIME ZONE 'Asia/Jerusalem'))::integer - 6 + 7) % 7) - 49))::date
+                AND m.date <
+                (((now() AT TIME ZONE 'Asia/Jerusalem')::date -
+                    ((extract(dow from (now() AT TIME ZONE 'Asia/Jerusalem'))::integer - 6 + 7) % 7) + 7))::date
+                AND position(t.name IN m.participants::text) > 0
+            ORDER BY m.date DESC
+        `
+        failureStage = 'lesson-plans-list'
+        if (targetUserRole === 'admin') {
+            lessonPlans = await sql`
+                SELECT COALESCE(l.plan_id, l.id) AS id, l.subject, l.class_name,
+                    MIN(l.uploaded_at) AS uploaded_at,
+                    to_char(
+                        ((MIN(l.uploaded_at) AT TIME ZONE 'Asia/Jerusalem')::date -
+                            ((extract(dow from (MIN(l.uploaded_at) AT TIME ZONE 'Asia/Jerusalem'))::integer - 6 + 7) % 7)),
+                        'YYYY-MM-DD'
+                    ) AS week_start,
+                    json_agg(json_build_object(
+                        'file_url', l.file_url,
+                        'file_name', l.file_name,
+                        'file_type', l.file_type
+                    )) AS files
+                FROM lesson_plans l
+                WHERE l.uploaded_by = ${targetUserId}
+                    AND (l.uploaded_at AT TIME ZONE 'Asia/Jerusalem')::date >=
+                        (((now() AT TIME ZONE 'Asia/Jerusalem')::date -
+                            ((extract(dow from (now() AT TIME ZONE 'Asia/Jerusalem'))::integer - 6 + 7) % 7) - 49))::date
+                    AND (l.uploaded_at AT TIME ZONE 'Asia/Jerusalem')::date <
+                        (((now() AT TIME ZONE 'Asia/Jerusalem')::date -
+                            ((extract(dow from (now() AT TIME ZONE 'Asia/Jerusalem'))::integer - 6 + 7) % 7) + 7))::date
+                GROUP BY COALESCE(l.plan_id, l.id), l.subject, l.class_name
+                ORDER BY uploaded_at DESC
+            `
+        }
+        failureStage = 'forms-list'
+        formsSent = await sql`
                     SELECT l.id, l.created_at, l.form_type, l.pupil_name, l.class_name,
                         (l.consent_form_id IS NOT NULL) AS second_signature,
+                        to_char(
+                            ((l.created_at AT TIME ZONE 'Asia/Jerusalem')::date -
+                                ((extract(dow from (l.created_at AT TIME ZONE 'Asia/Jerusalem'))::integer - 6 + 7) % 7)),
+                            'YYYY-MM-DD'
+                        ) AS week_start,
                         CASE WHEN l.used_at IS NOT NULL THEN 'used'
                             WHEN l.revoked_at IS NOT NULL THEN 'revoked'
                             WHEN l.expires_at <= now() THEN 'expired'
@@ -116,9 +169,14 @@ export async function getWeeklyActivity(req: AuthRequest, res: Response) {
                     ORDER BY l.created_at DESC
                     LIMIT 100
                 `
-            failureStage = 'pupil-changes'
-            pupilChanges = await sql`
-                    SELECT a.id, a.occurred_at, a.action, a.changed_fields, p.name AS pupil_name, p.class_name
+        failureStage = 'pupil-changes'
+        pupilChanges = await sql`
+                    SELECT a.id, a.pupil_id, a.occurred_at, a.action, a.changed_fields, p.name AS pupil_name, p.class_name,
+                        to_char(
+                            ((a.occurred_at AT TIME ZONE 'Asia/Jerusalem')::date -
+                                ((extract(dow from (a.occurred_at AT TIME ZONE 'Asia/Jerusalem'))::integer - 6 + 7) % 7)),
+                            'YYYY-MM-DD'
+                        ) AS week_start
                     FROM pupil_update_activity a
                     JOIN pupils_view p ON p.id = a.pupil_id
                     WHERE a.user_id = ${targetUserId}
@@ -131,13 +189,18 @@ export async function getWeeklyActivity(req: AuthRequest, res: Response) {
                     ORDER BY a.occurred_at DESC
                     LIMIT 100
                 `
-        }
 
         const visibleActivity = targetUserRole === 'admin'
             ? activity
             : activity.filter(item => item.metric !== 'lesson_plans')
         res.setHeader('Cache-Control', 'no-store')
-        return res.json({ weeks: visibleActivity, forms_sent: formsSent, pupil_changes: pupilChanges })
+        return res.json({
+            weeks: visibleActivity,
+            forms_sent: formsSent,
+            pupil_changes: pupilChanges,
+            meetings,
+            lesson_plans: lessonPlans
+        })
     } catch (error) {
         console.error(`Failed to fetch weekly user activity (${failureStage})`, error)
         const errorCode = typeof error === 'object' && error !== null && 'code' in error &&

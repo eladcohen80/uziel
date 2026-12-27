@@ -32,7 +32,15 @@ function response() {
 
 before(async () => {
   await db.exec(`
-    CREATE TABLE meetings (id UUID PRIMARY KEY, date DATE NOT NULL, participants TEXT NOT NULL);
+    CREATE TABLE meetings (
+      id UUID PRIMARY KEY,
+      date DATE NOT NULL,
+      subject TEXT NOT NULL,
+      participants TEXT NOT NULL,
+      summary TEXT NOT NULL,
+      recommendation TEXT NOT NULL,
+      pupil_id UUID NOT NULL
+    );
     CREATE TABLE teachers (id UUID PRIMARY KEY, name TEXT NOT NULL, user_id INTEGER);
     CREATE TABLE users (user_id INTEGER PRIMARY KEY, user_name TEXT NOT NULL, role TEXT NOT NULL);
     CREATE TABLE form_links (
@@ -41,7 +49,17 @@ before(async () => {
       used_at TIMESTAMPTZ, revoked_at TIMESTAMPTZ, expires_at TIMESTAMPTZ
     );
     CREATE TABLE consent_forms (id UUID PRIMARY KEY, data JSONB NOT NULL);
-    CREATE TABLE lesson_plans (id UUID PRIMARY KEY, plan_id UUID, uploaded_by INTEGER, uploaded_at TIMESTAMPTZ NOT NULL);
+    CREATE TABLE lesson_plans (
+      id UUID PRIMARY KEY,
+      plan_id UUID,
+      subject TEXT,
+      class_name TEXT,
+      file_url TEXT,
+      file_name TEXT,
+      file_type TEXT,
+      uploaded_by INTEGER,
+      uploaded_at TIMESTAMPTZ NOT NULL
+    );
     CREATE TABLE pupil_update_activity (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(), user_id INTEGER, pupil_id UUID, action TEXT DEFAULT 'updated',
       changed_fields TEXT[] DEFAULT ARRAY[]::text[], occurred_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -59,16 +77,16 @@ before(async () => {
     INSERT INTO pupils_view VALUES ('${otherPupilId}', 'תלמיד אחר', 'א1');
     INSERT INTO teachers VALUES ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'דנה ישראלי', ${userId});
     INSERT INTO meetings VALUES
-      ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', current_date, 'מחנכ/ת- דנה ישראלי'),
-      ('dddddddd-dddd-4ddd-8ddd-dddddddddddd', current_date, 'מחנכ/ת- מורה אחרת');
+      ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', current_date, 'מעקב', 'מחנכ/ת- דנה ישראלי', 'סיכום', 'המלצה', '${pupilId}'),
+      ('dddddddd-dddd-4ddd-8ddd-dddddddddddd', current_date, 'פגישה אחרת', 'מחנכ/ת- מורה אחרת', 'סיכום', 'המלצה', '${otherPupilId}');
     INSERT INTO form_links VALUES
       ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', ${userId}, now(), 'psychological-intervention', 'תלמידה', 'א1', NULL, NULL, NULL, NULL, now() + interval '7 days'),
       ('ffffffff-ffff-4fff-8fff-ffffffffffff', ${otherUserId}, now(), 'therapy-referral', 'תלמיד אחר', 'א1', NULL, NULL, NULL, NULL, now() + interval '7 days');
     INSERT INTO lesson_plans VALUES
-      ('11111111-1111-4111-8111-111111111111', '${planId}', ${userId}, now()),
-      ('22222222-2222-4222-8222-222222222222', '${planId}', ${userId}, now()),
-      ('33333333-3333-4333-8333-333333333333', NULL, ${otherUserId}, now()),
-      ('88888888-8888-4888-8888-888888888888', NULL, 9, now());
+      ('11111111-1111-4111-8111-111111111111', '${planId}', 'מערך', 'א1', 'https://example.com/a.pdf', 'a.pdf', 'pdf', ${userId}, now()),
+      ('22222222-2222-4222-8222-222222222222', '${planId}', 'מערך', 'א1', 'https://example.com/b.pdf', 'b.pdf', 'pdf', ${userId}, now()),
+      ('33333333-3333-4333-8333-333333333333', NULL, 'מערך אחר', 'א1', 'https://example.com/c.pdf', 'c.pdf', 'pdf', ${otherUserId}, now()),
+      ('88888888-8888-4888-8888-888888888888', NULL, 'מערך אדמין', 'א1', 'https://example.com/d.pdf', 'd.pdf', 'pdf', 9, now());
     INSERT INTO pupil_update_activity (id, user_id, pupil_id, action, changed_fields, occurred_at) VALUES
       ('44444444-4444-4444-8444-444444444444', ${userId}, '${pupilId}', 'updated', ARRAY['Notes'], now()),
       ('55555555-5555-4555-8555-555555555555', ${otherUserId}, '${otherPupilId}', 'updated', ARRAY['Diagnosis'], now());
@@ -81,8 +99,8 @@ test('weekly activity is scoped to the logged-in user and groups lesson plan fil
 
   assert.equal(res.statusCode, 200)
   assert.equal(res.body.weeks.length, 24)
-  assert.equal(res.body.forms_sent.length, 0)
-  assert.equal(res.body.pupil_changes.length, 0)
+  assert.equal(res.body.forms_sent.length, 1)
+  assert.equal(res.body.pupil_changes.length, 1)
   const currentWeek = res.body.weeks[res.body.weeks.length - 1].week_start
   assert.equal(new Date(`${currentWeek}T12:00:00`).getDay(), 6)
   const currentCounts = Object.fromEntries(

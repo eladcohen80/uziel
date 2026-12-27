@@ -12,6 +12,7 @@ export type WeeklyActivity = {
 
 export type DashboardFormLink = {
   id: string
+  week_start: string
   created_at: string
   form_type: FormType
   pupil_name: string
@@ -22,6 +23,8 @@ export type DashboardFormLink = {
 
 export type DashboardPupilChange = {
   id: string
+  week_start: string
+  pupil_id: string
   occurred_at: string
   action: 'created' | 'updated'
   changed_fields: string[]
@@ -29,10 +32,34 @@ export type DashboardPupilChange = {
   class_name: string
 }
 
+export type DashboardMeeting = {
+  id: string
+  week_start: string
+  date: string
+  subject: string
+  participants: string[] | string
+  summary: string
+  recommendation: string
+  pupil_id: string
+  pupil_name: string
+  class_name: string
+}
+
+export type DashboardLessonPlan = {
+  id: string
+  week_start: string
+  subject: string
+  class_name: string
+  uploaded_at: string
+  files: { file_url: string; file_name: string; file_type: string }[]
+}
+
 export type DashboardActivity = {
   weeks: WeeklyActivity[]
   forms_sent: DashboardFormLink[]
   pupil_changes: DashboardPupilChange[]
+  meetings: DashboardMeeting[]
+  lesson_plans: DashboardLessonPlan[]
 }
 
 export type DashboardUser = {

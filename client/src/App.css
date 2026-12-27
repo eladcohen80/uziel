@@ -1161,7 +1161,11 @@ button.danger:hover {
   justify-content: center;
   width: 100%;
   height: 100%;
+  padding: 0;
+  border: 0;
   border-bottom: 1px solid #9ca99b;
+  background: transparent;
+  cursor: pointer;
 }
 
 .activity-bar {
@@ -1173,6 +1177,49 @@ button.danger:hover {
 
 .activity-week.current .activity-bar {
   background: #527b53;
+}
+
+.activity-bar-track:hover .activity-bar,
+.activity-bar-track:focus-visible .activity-bar {
+  filter: brightness(0.88);
+  outline: 2px solid #355b37;
+  outline-offset: 2px;
+}
+
+.activity-list-card {
+  max-width: 620px;
+}
+
+.activity-list-card h2 {
+  margin-bottom: 4px;
+}
+
+.activity-list-week {
+  margin: 0 0 12px;
+  color: #526052;
+}
+
+.activity-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.activity-list button {
+  display: grid;
+  width: 100%;
+  gap: 4px;
+  padding: 10px 12px;
+  text-align: start;
+  background: #f8fbf7;
+  color: var(--text);
+  border: 1px solid #b7c5b5;
+}
+
+.activity-list button strong {
+  color: var(--text-h);
 }
 
 .activity-week-label {

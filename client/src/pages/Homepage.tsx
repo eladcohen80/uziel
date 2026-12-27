@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import { getStoredUser } from '../services/authService'
 import {
   getDashboardUsers, getWeeklyActivity, type ActivityMetric, type DashboardActivity,
-  type DashboardUser, type WeeklyActivity
+  type DashboardUser, type WeeklyActivity, type DashboardMeeting
 } from '../services/dashboardService'
 import { formTypes } from '../services/formLinkService'
+import { parseParticipants } from '../utils/participants'
 import logo from '../assets/uziel-logo.png'
 
 const activityMetrics: { key: ActivityMetric; title: string }[] = [
@@ -38,10 +40,11 @@ function formatActivityDate(value: string) {
   return new Date(value).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' })
 }
 
-function ActivityCard({ metric, weeks, activity }: {
+function ActivityCard({ metric, weeks, activity, onBarClick }: {
   metric: { key: ActivityMetric; title: string }
   weeks: string[]
   activity: WeeklyActivity[]
+  onBarClick: (week: string, count: number) => void
 }) {
   const currentWeek = weeks[weeks.length - 1]
   const countForWeek = (week: string) =>
@@ -68,9 +71,14 @@ function ActivityCard({ metric, weeks, activity }: {
         const label = isCurrent ? 'השבוע' : date.toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit' })
         return <div className={`activity-week${isCurrent ? ' current' : ''}`} key={week}>
           <span className="activity-week-count">{count}</span>
-          <div className="activity-bar-track">
+          <button
+            type="button"
+            className="activity-bar-track"
+            aria-label={`${metric.title}, ${isCurrent ? 'השבוע הנוכחי' : date.toLocaleDateString('he-IL')}: ${count} פריטים`}
+            onClick={() => onBarClick(week, count)}
+          >
             <div className="activity-bar" style={{ height: count ? `${Math.max(8, count / maximum * 100)}%` : '0%' }} />
-          </div>
+          </button>
           <span className="activity-week-label">{label}</span>
         </div>
       })}
@@ -79,6 +87,7 @@ function ActivityCard({ metric, weeks, activity }: {
 }
 
 export default function Homepage() {
+  const navigate = useNavigate()
   const user = getStoredUser()
   const isAdmin = user?.role === 'admin'
   const ownUserId = String(user?.user_id ?? '')
@@ -88,6 +97,8 @@ export default function Homepage() {
   const [activity, setActivity] = useState<DashboardActivity | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [selectedBar, setSelectedBar] = useState<{ metric: ActivityMetric; week: string } | null>(null)
+  const [selectedMeeting, setSelectedMeeting] = useState<DashboardMeeting | null>(null)
 
   useEffect(() => {
     let active = true
@@ -155,35 +166,105 @@ export default function Homepage() {
           : error ? <p className="form-error" role="alert">{error}</p>
             : <>
               <div className="activity-grid">
-                {visibleMetrics.map(metric => <ActivityCard key={metric.key} metric={metric} weeks={weeks} activity={weeklyActivity} />)}
+                {visibleMetrics.map(metric => <ActivityCard
+                  key={metric.key}
+                  metric={metric}
+                  weeks={weeks}
+                  activity={weeklyActivity}
+                  onBarClick={(week) => setSelectedBar({ metric: metric.key, week })}
+                />)}
                 <p className="activity-note">קישורי טפסים נספרים לפי הקישורים שיצרת. מעקב אחר עדכוני תלמידים מתחיל ממועד הפעלת המעקב.</p>
               </div>
-              {isAdmin && activity && <div className="activity-details-grid">
-                <article className="activity-details-card">
-                  <h3>קישורי טפסים שנשלחו</h3>
-                  {!activity.forms_sent.length ? <p>לא נוצרו קישורים בשמונת השבועות האחרונים.</p> :
-                    <ul>{activity.forms_sent.map(link => <li key={link.id}>
-                      <strong>{formTypes.find(type => type.id === link.form_type)?.name ?? 'טופס'}</strong>
-                      {' — '}{link.second_signature ? 'חתימת הורה נוסף' : 'מילוי חדש'}
-                      {' לתלמיד/ה '}{link.pupil_name} ({link.class_name})
-                      {' — '}{formatActivityDate(link.created_at)}
-                      {' — '}{linkStatuses[link.status]}
-                    </li>)}</ul>}
-                </article>
-                <article className="activity-details-card">
-                  <h3>שינויים בטבלת התלמידים</h3>
-                  {!activity.pupil_changes.length ? <p>לא נרשמו שינויים בשמונת השבועות האחרונים.</p> :
-                    <ul>{activity.pupil_changes.map(change => <li key={change.id}>
-                      <strong>{change.action === 'created' ? 'נוסף/ה תלמיד/ה' : 'עודכן כרטיס תלמיד/ה'}</strong>
-                      {' — '}{change.pupil_name} ({change.class_name})
-                      {' — '}{formatActivityDate(change.occurred_at)}
-                      <div>שדות: {change.changed_fields.map(field => pupilFieldNames[field] ?? field).join(', ') || 'לא זוהו שדות ששונו'}</div>
-                    </li>)}</ul>}
-                </article>
-                <p className="activity-note">הרשימות מציגות עד 100 פעולות אחרונות בכל סוג, מתוך שמונת השבועות המוצגים.</p>
-              </div>}
             </>}
       </section>
+      {selectedBar && activity && (() => {
+        const metricTitle = activityMetrics.find(item => item.key === selectedBar.metric)?.title ?? 'פעילות'
+        const weekDate = new Date(`${selectedBar.week}T12:00:00`)
+        const weekLabel = weekDate.toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit', year: 'numeric' })
+        return (
+          <div className="modal-overlay" onClick={() => setSelectedBar(null)}>
+            <section className="pupil-card activity-list-card" role="dialog" aria-modal="true" onClick={event => event.stopPropagation()}>
+              <h2>{metricTitle}</h2>
+              <p className="activity-list-week">שבוע שהתחיל ב־{weekLabel}</p>
+              {selectedBar.metric === 'meetings' && (
+                (activity.meetings ?? []).filter(item => item.week_start === selectedBar.week).length
+                  ? <ul className="activity-list">
+                    {(activity.meetings ?? []).filter(item => item.week_start === selectedBar.week).map(meeting =>
+                      <li key={meeting.id}>
+                        <button type="button" onClick={() => setSelectedMeeting(meeting)}>
+                          <strong>{meeting.subject}</strong>
+                          <span>{meeting.pupil_name} ({meeting.class_name}) — {formatActivityDate(meeting.date)}</span>
+                        </button>
+                      </li>)}
+                  </ul>
+                  : <p>אין פגישות בשבוע זה.</p>
+              )}
+              {selectedBar.metric === 'forms' && (
+                activity.forms_sent.filter(item => item.week_start === selectedBar.week).length
+                  ? <ul className="activity-list">
+                    {activity.forms_sent.filter(item => item.week_start === selectedBar.week).map(link =>
+                      <li key={link.id}>
+                        <button type="button" onClick={() => navigate('/forms')}>
+                          <strong>{formTypes.find(type => type.id === link.form_type)?.name ?? 'טופס'}</strong>
+                          <span>{link.pupil_name} ({link.class_name}) — {formatActivityDate(link.created_at)} — {linkStatuses[link.status]}</span>
+                        </button>
+                      </li>)}
+                  </ul>
+                  : <p>לא נשלחו קישורי טפסים בשבוע זה.</p>
+              )}
+              {selectedBar.metric === 'lesson_plans' && (
+                (activity.lesson_plans ?? []).filter(item => item.week_start === selectedBar.week).length
+                  ? <ul className="activity-list">
+                    {(activity.lesson_plans ?? []).filter(item => item.week_start === selectedBar.week).map(plan =>
+                      <li key={plan.id}>
+                        <button type="button" onClick={() => navigate('/lesson-plans')}>
+                          <strong>{plan.subject}</strong>
+                          <span>כיתה {plan.class_name} — {formatActivityDate(plan.uploaded_at)}</span>
+                        </button>
+                      </li>)}
+                  </ul>
+                  : <p>לא הוספו מערכי שיעור בשבוע זה.</p>
+              )}
+              {selectedBar.metric === 'pupil_updates' && (
+                activity.pupil_changes.filter(item => item.week_start === selectedBar.week).length
+                  ? <ul className="activity-list">
+                    {activity.pupil_changes.filter(item => item.week_start === selectedBar.week).map(change =>
+                      <li key={change.id}>
+                        <button type="button" onClick={() => navigate(`/pupilForm/${change.pupil_id}`)}>
+                          <strong>{change.action === 'created' ? 'נוסף/ה תלמיד/ה' : 'עודכן כרטיס תלמיד/ה'} — {change.pupil_name}</strong>
+                          <span>כיתה {change.class_name} — {formatActivityDate(change.occurred_at)}</span>
+                          <span>שדות: {change.changed_fields.map(field => pupilFieldNames[field] ?? field).join(', ') || 'לא זוהו שדות ששונו'}</span>
+                        </button>
+                      </li>)}
+                  </ul>
+                  : <p>לא נרשמו עדכוני תלמידים בשבוע זה.</p>
+              )}
+              <div className="pupil-card-actions">
+                <button type="button" onClick={() => setSelectedBar(null)}>סגירה</button>
+              </div>
+            </section>
+          </div>
+        )
+      })()}
+      {selectedMeeting && (
+        <div className="modal-overlay modal-top" onClick={() => setSelectedMeeting(null)}>
+          <section className="pupil-card meeting-details-card" role="dialog" aria-modal="true" onClick={event => event.stopPropagation()}>
+            <h2>פרטי פגישה</h2>
+            <dl>
+              <div><dt>שם התלמיד</dt><dd>{selectedMeeting.pupil_name}</dd></div>
+              <div><dt>כיתה</dt><dd>{selectedMeeting.class_name}</dd></div>
+              <div><dt>תאריך</dt><dd>{formatActivityDate(selectedMeeting.date)}</dd></div>
+              <div><dt>נושא הפגישה</dt><dd>{selectedMeeting.subject}</dd></div>
+              <div><dt>משתתפים</dt><dd>{parseParticipants(selectedMeeting.participants).join(', ') || 'לא צוינו'}</dd></div>
+              <div><dt>סיכום</dt><dd>{selectedMeeting.summary}</dd></div>
+              <div><dt>המלצות</dt><dd>{selectedMeeting.recommendation || 'לא צוינו'}</dd></div>
+            </dl>
+            <div className="pupil-card-actions">
+              <button type="button" onClick={() => setSelectedMeeting(null)}>סגירה</button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   )
 }
