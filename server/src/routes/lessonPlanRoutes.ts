@@ -70,6 +70,51 @@ router.get('/upload-signature', (req: AuthRequest, res: Response) => {
     }
 })
 
+router.get('/:id/download', async (req: AuthRequest, res: Response) => {
+    const publicId = typeof req.query.publicId === 'string' ? req.query.publicId : ''
+    if (!publicId.startsWith('lesson_plans/')) {
+        return res.status(400).json({ error: 'פרטי הקובץ אינם תקינים' })
+    }
+
+    try {
+        const rows = await sql`
+            SELECT id, plan_id, file_url, file_name, file_type, public_id
+            FROM lesson_plans
+            WHERE id = ${req.params.id} OR plan_id = ${req.params.id}
+        `
+        const row = rows.find((item: any) => item.public_id === publicId)
+            || rows.find((item: any) => item.id === req.params.id)
+        if (!row) return res.status(404).json({ error: 'הקובץ לא נמצא' })
+
+        let sourceUrl = row.file_url
+        let sourceResponse = await fetch(sourceUrl)
+        if (!sourceResponse.ok) {
+            sourceUrl = cloudinary.url(publicId, {
+                resource_type: 'raw',
+                type: 'upload',
+                secure: true,
+                sign_url: true
+            })
+            sourceResponse = await fetch(sourceUrl)
+        }
+        if (!sourceResponse.ok) {
+            return res.status(sourceResponse.status).json({ error: 'לא ניתן להוריד את הקובץ מאחסון הקבצים' })
+        }
+
+        const bytes = Buffer.from(await sourceResponse.arrayBuffer())
+        res.setHeader('Content-Type', row.file_type === 'pdf'
+            ? 'application/pdf'
+            : sourceResponse.headers.get('content-type') || 'application/octet-stream')
+        res.setHeader('Content-Length', bytes.length)
+        res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(row.file_name)}`)
+        res.setHeader('Cache-Control', 'private, max-age=3600')
+        return res.send(bytes)
+    } catch (error) {
+        console.error('Failed to download lesson plan file:', error)
+        return res.status(502).json({ error: 'הורדת הקובץ מאחסון הקבצים נכשלה' })
+    }
+})
+
 router.get('/', async (req: AuthRequest, res: Response) => {
     try {
         const canDeleteAny = req.user?.role === 'admin' || req.user?.role === 'superuser'

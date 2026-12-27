@@ -1,10 +1,10 @@
 const fileCache = new Map<string, Promise<Blob>>()
 
-export function getCachedFile(url: string): Promise<Blob> {
+export function getCachedFile(url: string, fetchFile: (url: string) => Promise<Response> = fetch): Promise<Blob> {
   const cached = fileCache.get(url)
   if (cached) return cached
 
-  const pending = fetch(url).then(response => {
+  const pending = fetchFile(url).then(response => {
     if (!response.ok) throw new Error(`הורדת הקובץ נכשלה (שגיאה ${response.status})`)
     return response.blob()
   }).catch(error => {

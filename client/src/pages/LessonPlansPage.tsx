@@ -7,11 +7,13 @@ import {
   addLessonPlanFile,
   deleteLessonPlan,
   deleteLessonPlanFile,
-  getLessonPlans
+  getLessonPlans,
+  getLessonPlanFileDownloadUrl
 } from '../services/lessonPlanService'
+import { authFetch } from '../services/api'
 import type { LessonPlan, LessonPlanUploadFile } from '../types/LessonPlan'
 import { CLASSES, classLabel } from '../utils/grades'
-import { downloadCachedFile, getCachedFile } from '../utils/fileCache'
+import { getCachedFile } from '../utils/fileCache'
 
 function formatUploadDate(value: string) {
   return new Date(value).toLocaleDateString('he-IL')
@@ -167,7 +169,7 @@ export default function LessonPlansPage() {
     }
   }
 
-  async function previewFile(file: LessonPlan['files'][number]) {
+  async function previewFile(planId: string, file: LessonPlan['files'][number]) {
     if (!isPdfFile(file)) {
       setPreviewError('תצוגה מקדימה זמינה רק לקובצי PDF.')
       return
@@ -175,7 +177,8 @@ export default function LessonPlansPage() {
     setPreviewError('')
     setPreviewLoading(true)
     try {
-      const blob = await getCachedFile(file.file_url)
+      const downloadUrl = getLessonPlanFileDownloadUrl(planId, file.public_id)
+      const blob = await getCachedFile(downloadUrl, authFetch)
       const objectUrl = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }))
       setPreview({ fileName: file.file_name, url: objectUrl, file })
     } catch (previewFailure) {
@@ -191,10 +194,20 @@ export default function LessonPlansPage() {
     setPreviewError('')
   }
 
-  async function downloadFile(file: LessonPlan['files'][number]) {
+  async function downloadFile(planId: string, file: LessonPlan['files'][number]) {
     setPreviewError('')
     try {
-      await downloadCachedFile(file.file_url, file.file_name)
+      const downloadUrl = getLessonPlanFileDownloadUrl(planId, file.public_id)
+      await getCachedFile(downloadUrl, authFetch).then(blob => {
+        const objectUrl = URL.createObjectURL(blob)
+        const anchor = document.createElement('a')
+        anchor.href = objectUrl
+        anchor.download = file.file_name
+        document.body.appendChild(anchor)
+        anchor.click()
+        anchor.remove()
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
+      })
     } catch (downloadFailure) {
       setPreviewError(downloadFailure instanceof Error ? downloadFailure.message : 'הורדת הקובץ נכשלה')
     }
@@ -311,14 +324,14 @@ export default function LessonPlansPage() {
                               type="button"
                               className="lesson-plan-file-preview"
                               disabled={previewLoading}
-                              onClick={() => { void previewFile(file) }}
+                              onClick={() => { void previewFile(plan.id, file) }}
                             >
                               תצוגה מקדימה
                             </button>
                           )}
                           <button
                             type="button"
-                            onClick={() => { void downloadFile(file) }}
+                            onClick={() => { void downloadFile(plan.id, file) }}
                           >
                             הורדת קובץ
                           </button>
@@ -399,9 +412,9 @@ export default function LessonPlansPage() {
                     <a href={file.file_url} target="_blank" rel="noreferrer">{file.file_name}</a>
                     <div className="lesson-plan-details-file-actions">
                       {isPdfFile(file) && (
-                        <button type="button" disabled={previewLoading} onClick={() => { void previewFile(file) }}>תצוגה מקדימה</button>
+                        <button type="button" disabled={previewLoading} onClick={() => { void previewFile(selectedPlan.id, file) }}>תצוגה מקדימה</button>
                       )}
-                      <button type="button" onClick={() => { void downloadFile(file) }}>הורדת קובץ</button>
+                      <button type="button" onClick={() => { void downloadFile(selectedPlan.id, file) }}>הורדת קובץ</button>
                     </div>
                   </div>
                 ))}

@@ -4,6 +4,10 @@ import type { LessonPlan, NewLessonPlan } from '../types/LessonPlan'
 
 const API_URL = `${API_BASE}/api/lesson-plans`
 
+export function getLessonPlanFileDownloadUrl(planId: string, publicId: string): string {
+  return `${API_URL}/${encodeURIComponent(planId)}/download?publicId=${encodeURIComponent(publicId)}`
+}
+
 export async function getLessonPlans(): Promise<LessonPlan[]> {
   const response = await authFetch(API_URL)
   if (!response.ok) {
