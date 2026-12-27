@@ -21,6 +21,11 @@ function lessonCountLabel(count: number) {
   return count === 1 ? 'מערך שיעור אחד' : `${count} מערכי שיעור`
 }
 
+function isPdfFile(file: LessonPlan['files'][number]) {
+  return file.file_type.toLowerCase() === 'pdf' ||
+    file.file_name.toLowerCase().endsWith('.pdf')
+}
+
 export default function LessonPlansPage() {
   const [lessonPlans, setLessonPlans] = useState<LessonPlan[]>([])
   const [searchParams, setSearchParams] = useSearchParams()
@@ -163,11 +168,15 @@ export default function LessonPlansPage() {
   }
 
   async function previewFile(file: LessonPlan['files'][number]) {
+    if (!isPdfFile(file)) {
+      setPreviewError('תצוגה מקדימה זמינה רק לקובצי PDF.')
+      return
+    }
     setPreviewError('')
     setPreviewLoading(true)
     try {
       const blob = await getCachedFile(file.file_url)
-      const objectUrl = URL.createObjectURL(blob)
+      const objectUrl = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }))
       setPreview({ fileName: file.file_name, url: objectUrl, file })
     } catch (previewFailure) {
       setPreviewError(previewFailure instanceof Error ? previewFailure.message : 'לא ניתן להציג את הקובץ')
@@ -297,14 +306,16 @@ export default function LessonPlansPage() {
                           <a href={file.file_url} target="_blank" rel="noreferrer">
                             {file.file_name}
                           </a>
-                          <button
-                            type="button"
-                            className="lesson-plan-file-preview"
-                            disabled={previewLoading}
-                            onClick={() => { void previewFile(file) }}
-                          >
-                            תצוגה מקדימה
-                          </button>
+                          {isPdfFile(file) && (
+                            <button
+                              type="button"
+                              className="lesson-plan-file-preview"
+                              disabled={previewLoading}
+                              onClick={() => { void previewFile(file) }}
+                            >
+                              תצוגה מקדימה
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => { void downloadFile(file) }}
@@ -387,7 +398,9 @@ export default function LessonPlansPage() {
                   <div className="lesson-plan-details-file" key={file.public_id}>
                     <a href={file.file_url} target="_blank" rel="noreferrer">{file.file_name}</a>
                     <div className="lesson-plan-details-file-actions">
-                      <button type="button" disabled={previewLoading} onClick={() => { void previewFile(file) }}>תצוגה מקדימה</button>
+                      {isPdfFile(file) && (
+                        <button type="button" disabled={previewLoading} onClick={() => { void previewFile(file) }}>תצוגה מקדימה</button>
+                      )}
                       <button type="button" onClick={() => { void downloadFile(file) }}>הורדת קובץ</button>
                     </div>
                   </div>
@@ -407,21 +420,7 @@ export default function LessonPlansPage() {
               <h2>{preview.fileName}</h2>
               <button type="button" onClick={closePreview}>סגירה</button>
             </div>
-            {preview.fileName.toLowerCase().endsWith('.pdf') ? (
-              <iframe title={`תצוגה מקדימה של ${preview.fileName}`} src={preview.url} />
-            ) : (
-              <div className="lesson-plan-preview-document">
-                <p>תצוגת PDF מלאה זמינה בקובצי PDF. ניתן להוריד את הקובץ ולפתוח אותו במחשב.</p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void downloadFile(preview.file)
-                  }}
-                >
-                  הורדת קובץ
-                </button>
-              </div>
-            )}
+            <iframe title={`תצוגה מקדימה של ${preview.fileName}`} src={preview.url} />
           </section>
         </div>
       )}
