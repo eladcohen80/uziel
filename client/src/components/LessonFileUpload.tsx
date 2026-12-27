@@ -20,6 +20,7 @@ interface CloudinarySignature {
   signature: string
   timestamp: number
   folder: string
+  type: 'authenticated'
   uploadPreset: string
   cloudName: string
   apiKey: string
@@ -93,6 +94,7 @@ export const LessonFileUpload: React.FC<LessonFileUploadProps> = ({
           !signatureData?.signature ||
           !signatureData.timestamp ||
           !signatureData.folder ||
+          signatureData.type !== 'authenticated' ||
           signatureData.uploadPreset !== 'uziel_preset' ||
           !signatureData.cloudName ||
           !signatureData.apiKey
@@ -107,6 +109,7 @@ export const LessonFileUpload: React.FC<LessonFileUploadProps> = ({
         formData.append('signature', signatureData.signature)
         formData.append('folder', signatureData.folder)
         formData.append('upload_preset', signatureData.uploadPreset)
+        formData.append('type', signatureData.type)
 
         const cloudinaryResponse = await fetch(
           `https://api.cloudinary.com/v1_1/${signatureData.cloudName}/raw/upload`,

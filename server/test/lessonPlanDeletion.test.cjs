@@ -43,7 +43,7 @@ function uploadProof(publicId) {
     publicId,
     cloudinaryVersion: version,
     cloudinarySignature: signature,
-    fileUrl: `https://res.cloudinary.com/test-cloud/raw/upload/v${version}/${publicId}`
+    fileUrl: `https://res.cloudinary.com/test-cloud/raw/authenticated/v${version}/${publicId}`
   }
 }
 
@@ -111,6 +111,9 @@ async function addLessonPlanFile(userId, id, publicId) {
 }
 
 before(async () => {
+  cloudinary.api.resource = async publicId => ({
+    public_id: publicId, type: 'authenticated', resource_type: 'raw', version: 1234567890
+  })
   await db.exec(`
     CREATE TABLE users (
       user_id INTEGER PRIMARY KEY, user_name TEXT NOT NULL, role TEXT NOT NULL
@@ -173,6 +176,19 @@ test('lesson plans are admin-only and deletion preserves records on failure', as
     const created = await saveLessonPlan(3, 'lesson_plans/owned.pdf')
     assert.equal(created.response.status, 201)
     assert.equal(created.body.can_delete, true)
+    assert.equal(created.body.files[0].file_url, undefined)
+
+    const uploadSignature = await fetch(`${baseUrl}/api/lesson-plans/upload-signature`, {
+      headers: { authorization: `Bearer ${token(3)}` }
+    })
+    const signatureData = await uploadSignature.json()
+    assert.equal(signatureData.type, 'authenticated')
+    assert.equal(signatureData.signature, cloudinary.utils.api_sign_request({
+      timestamp: signatureData.timestamp,
+      folder: signatureData.folder,
+      upload_preset: signatureData.uploadPreset,
+      type: 'authenticated'
+    }, process.env.CLOUDINARY_API_SECRET))
 
     const forbidden = await deleteLessonPlan(2, created.body.id)
     assert.equal(forbidden.response.status, 403)
@@ -182,7 +198,7 @@ test('lesson plans are admin-only and deletion preserves records on failure', as
     assert.equal(failed.response.status, 502)
     assert.deepEqual(destroyed, {
       publicId: 'lesson_plans/owned.pdf',
-      options: { resource_type: 'raw', invalidate: true }
+      options: { resource_type: 'raw', type: 'authenticated', invalidate: true }
     })
     assert.equal((await db.query('SELECT id FROM lesson_plans WHERE plan_id = $1', [created.body.id])).rows.length, 1)
 
@@ -228,7 +244,7 @@ test('lesson plans are admin-only and deletion preserves records on failure', as
   }
 })
 
-test('lesson plan downloads use the requested file and initialize Cloudinary before signing', async () => {
+test('lesson plan downloads use the requested protected file and initialize Cloudinary before signing', async () => {
   const created = await saveLessonPlanFiles(3, ['lesson_plans/download-a.pdf', 'lesson_plans/download-b.pdf'])
   assert.equal(created.response.status, 201)
   const publicId = 'lesson_plans/download-b.pdf'
@@ -240,9 +256,7 @@ test('lesson plan downloads use the requested file and initialize Cloudinary bef
     if (typeof input === 'string' && input.startsWith('https://res.cloudinary.com/')) {
       requests.push(input)
       assert.equal(options.redirect, 'error')
-      return requests.length === 1
-        ? new Response('', { status: 401 })
-        : new Response('%PDF-test', { headers: { 'content-type': 'application/pdf' } })
+      return new Response('%PDF-test', { headers: { 'content-type': 'application/pdf' } })
     }
     return originalFetch(input, options)
   }
@@ -252,22 +266,55 @@ test('lesson plan downloads use the requested file and initialize Cloudinary bef
     assert.equal(response.status, 200)
     assert.equal(await response.text(), '%PDF-test')
     assert.match(response.headers.get('content-type'), /application\/pdf/)
-    assert.equal(requests.length, 2)
-    assert.match(requests[0], /download-b\.pdf$/)
-    assert.match(requests[1], /\/s--[^/]+--\//)
+    assert.equal(requests.length, 1)
+    assert.match(new URL(requests[0]).pathname, /\/raw\/authenticated\/s--[^/]+--\/.*download-b\.pdf$/)
+    assert.match(response.headers.get('cache-control'), /no-store/)
 
     const missing = await fetch(
       `${baseUrl}/api/lesson-plans/${created.body.id}/download?publicId=${encodeURIComponent('lesson_plans/not-in-plan.pdf')}`,
       { headers }
     )
     assert.equal(missing.status, 404)
-    assert.equal(requests.length, 2)
+    assert.equal(requests.length, 1)
 
     const forbidden = await fetch(url, { headers: { authorization: `Bearer ${token(1)}` } })
     assert.equal(forbidden.status, 403)
   } finally {
     global.fetch = originalFetch
   }
+})
+
+test('public uploads are rejected and unmigrated files are not delivered', async () => {
+  const proof = uploadProof('lesson_plans/public.pdf')
+  const publicUpload = await fetch(`${baseUrl}/api/lesson-plans`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token(3)}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      subject: 'נושא בדיקה', className: 'א1', fileName: 'מערך.pdf', fileType: 'pdf',
+      ...proof, fileUrl: proof.fileUrl.replace('/authenticated/', '/upload/')
+    })
+  })
+  assert.equal(publicUpload.status, 400)
+
+  const originalResource = cloudinary.api.resource
+  cloudinary.api.resource = async publicId => ({
+    public_id: publicId, type: 'upload', resource_type: 'raw', version: 1234567890
+  })
+  try {
+    const forgedUpload = await saveLessonPlan(3, 'lesson_plans/forged-type.pdf')
+    assert.equal(forgedUpload.response.status, 400)
+  } finally {
+    cloudinary.api.resource = originalResource
+  }
+
+  const created = await saveLessonPlan(3, 'lesson_plans/legacy.pdf')
+  assert.equal(created.response.status, 201)
+  await db.query("UPDATE lesson_plans SET file_url = replace(file_url, '/authenticated/', '/upload/') WHERE plan_id = $1", [created.body.id])
+  const response = await fetch(
+    `${baseUrl}/api/lesson-plans/${created.body.id}/download?publicId=${encodeURIComponent('lesson_plans/legacy.pdf')}`,
+    { headers: { authorization: `Bearer ${token(3)}` } }
+  )
+  assert.equal(response.status, 409)
 })
 
 test('upstream authorization failures are reported without logging users out', async () => {

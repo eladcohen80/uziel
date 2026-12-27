@@ -1,5 +1,6 @@
 import { API_BASE } from './config'
 import { clearPupilsFilterStorage } from '../hooks/usePupilsFilter'
+import { clearFileCache } from '../utils/fileCache'
 
 const API_URL = `${API_BASE}/api/auth`
 
@@ -26,6 +27,7 @@ async function post(path: string, body: object): Promise<AuthResponse> {
 }
 
 function saveSession({ token, user }: AuthResponse) {
+  clearFileCache()
   localStorage.setItem('token', token)
   localStorage.setItem('user', JSON.stringify(user))
 }
@@ -70,6 +72,7 @@ export function getStoredUser(): AuthUser | null {
 }
 
 export function logout() {
+  clearFileCache()
   localStorage.removeItem('token')
   localStorage.removeItem('user')
   clearPupilsFilterStorage()

@@ -9,7 +9,6 @@ export type LessonPlan = {
 }
 
 export type LessonPlanFile = {
-  file_url: string
   file_name: string
   file_type: string
   public_id: string

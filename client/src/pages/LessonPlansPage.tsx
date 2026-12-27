@@ -316,9 +316,7 @@ export default function LessonPlansPage() {
                     <div className="lesson-plan-card-files">
                       {plan.files.map((file, index) => (
                         <div className="lesson-plan-card-file" key={`${file.public_id}-${index}`}>
-                          <a href={file.file_url} target="_blank" rel="noreferrer">
-                            {file.file_name}
-                          </a>
+                          <span className="lesson-plan-file-name">{file.file_name}</span>
                           {isPdfFile(file) && (
                             <button
                               type="button"
@@ -409,7 +407,7 @@ export default function LessonPlansPage() {
               <div><dt>קבצים</dt><dd>
                 {selectedPlan.files.map(file => (
                   <div className="lesson-plan-details-file" key={file.public_id}>
-                    <a href={file.file_url} target="_blank" rel="noreferrer">{file.file_name}</a>
+                    <span className="lesson-plan-file-name">{file.file_name}</span>
                     <div className="lesson-plan-details-file-actions">
                       {isPdfFile(file) && (
                         <button type="button" disabled={previewLoading} onClick={() => { void previewFile(selectedPlan.id, file) }}>תצוגה מקדימה</button>

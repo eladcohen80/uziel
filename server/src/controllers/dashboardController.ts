@@ -127,7 +127,6 @@ export async function getWeeklyActivity(req: AuthRequest, res: Response) {
                         'YYYY-MM-DD'
                     ) AS week_start,
                     json_agg(json_build_object(
-                        'file_url', l.file_url,
                         'file_name', l.file_name,
                         'file_type', l.file_type
                     )) AS files

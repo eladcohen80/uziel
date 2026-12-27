@@ -737,7 +737,7 @@ body::before {
   gap: 8px;
 }
 
-.lesson-plan-card-file a {
+.lesson-plan-card-file .lesson-plan-file-name {
   flex: 1 1 160px;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -1235,7 +1235,7 @@ button.danger:hover {
   gap: 6px;
 }
 
-.lesson-plan-details-card dd a {
+.lesson-plan-details-card .lesson-plan-file-name {
   color: #355b37;
   font-weight: 600;
 }

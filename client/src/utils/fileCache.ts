@@ -1,5 +1,9 @@
 const fileCache = new Map<string, Promise<Blob>>()
 
+export function clearFileCache(): void {
+  fileCache.clear()
+}
+
 export function getCachedFile(url: string, fetchFile: (url: string) => Promise<Response> = fetch): Promise<Blob> {
   const cached = fileCache.get(url)
   if (cached) return cached
@@ -11,7 +15,7 @@ export function getCachedFile(url: string, fetchFile: (url: string) => Promise<R
     }
     return response.blob()
   }).catch(error => {
-    fileCache.delete(url)
+    if (fileCache.get(url) === pending) fileCache.delete(url)
     throw error
   })
 

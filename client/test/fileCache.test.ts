@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { getCachedFile } from '../src/utils/fileCache.ts'
+import { clearFileCache, getCachedFile } from '../src/utils/fileCache.ts'
 
 test('shares the file between concurrent preview and download requests', async () => {
   let requests = 0
@@ -28,4 +28,12 @@ test('shows the server error and retries after a failed download', async () => {
   await assert.rejects(getCachedFile('test:retry', fetchFile), /Cloudinary/)
   assert.equal(await (await getCachedFile('test:retry', fetchFile)).text(), 'recovered')
   assert.equal(requests, 2)
+})
+
+test('clearing the cache prevents reuse by the next session', async () => {
+  let requests = 0
+  const fetchFile = async () => new Response(String(++requests))
+  assert.equal(await (await getCachedFile('test:session', fetchFile)).text(), '1')
+  clearFileCache()
+  assert.equal(await (await getCachedFile('test:session', fetchFile)).text(), '2')
 })

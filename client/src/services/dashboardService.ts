@@ -52,7 +52,7 @@ export type DashboardLessonPlan = {
   subject: string
   class_name: string
   uploaded_at: string
-  files: { file_url: string; file_name: string; file_type: string }[]
+  files: { file_name: string; file_type: string }[]
 }
 
 export type DashboardActivity = {

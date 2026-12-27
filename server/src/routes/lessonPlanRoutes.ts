@@ -3,6 +3,7 @@ import { randomUUID, timingSafeEqual } from 'node:crypto'
 import sql from '../db'
 import { AuthRequest, authMiddleware, isAdmin } from '../middleware/authMiddleware'
 import { cloudinary, getCloudinaryCredentials } from '../utils/cloudinary'
+import { getCloudinaryFileFromUrl } from '../utils/lessonPlanCloudinary'
 import { isValidClass } from '../utils/grades'
 
 const router = Router()
@@ -10,32 +11,27 @@ const uploadPreset = 'uziel_preset'
 const allowedFileTypes = ['ppt', 'pptx', 'doc', 'docx', 'pdf']
 
 function getPublicIdFromCloudinaryUrl(fileUrl: string, cloudName: string): string | null {
-    try {
-        const url = new URL(fileUrl)
-        const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent)
-        if (
-            url.protocol !== 'https:' ||
-            url.hostname !== 'res.cloudinary.com' ||
-            parts[0] !== cloudName ||
-            parts[1] !== 'raw' ||
-            parts[2] !== 'upload'
-        ) {
-            return null
-        }
-
-        const publicIdParts = parts.slice(3)
-        if (/^v\d+$/.test(publicIdParts[0] ?? '')) publicIdParts.shift()
-        const publicId = publicIdParts.join('/')
-        return publicId.startsWith('lesson_plans/') ? publicId : null
-    } catch {
-        return null
-    }
+    return getCloudinaryFileFromUrl(fileUrl, cloudName)?.publicId ?? null
 }
 
 function isValidUploadSignature(publicId: string, version: number, signature: string, apiSecret: string) {
     const expected = Buffer.from(cloudinary.utils.api_sign_request({ public_id: publicId, version }, apiSecret))
     const provided = Buffer.from(signature)
     return expected.length === provided.length && timingSafeEqual(expected, provided)
+}
+
+async function isProtectedUpload(
+    file: { fileUrl: string; publicId: string; cloudinaryVersion: number; cloudinarySignature: string },
+    credentials: { cloudName: string; apiSecret: string }
+) {
+    const reference = getCloudinaryFileFromUrl(file.fileUrl, credentials.cloudName)
+    if (reference?.publicId !== file.publicId || reference.type !== 'authenticated' ||
+        !isValidUploadSignature(file.publicId, file.cloudinaryVersion, file.cloudinarySignature, credentials.apiSecret)) {
+        return false
+    }
+    const asset = await cloudinary.api.resource(file.publicId, { resource_type: 'raw', type: 'authenticated' })
+    return asset.public_id === file.publicId && asset.type === 'authenticated' &&
+        asset.resource_type === 'raw' && Number(asset.version) === file.cloudinaryVersion
 }
 
 router.use(authMiddleware, isAdmin)
@@ -53,13 +49,14 @@ router.get('/upload-signature', (req: AuthRequest, res: Response) => {
 
     try {
         const signature = cloudinary.utils.api_sign_request(
-            { timestamp, folder, upload_preset: uploadPreset },
+            { timestamp, folder, upload_preset: uploadPreset, type: 'authenticated' },
             credentials.apiSecret
         )
         return res.json({
             signature,
             timestamp,
             folder,
+            type: 'authenticated',
             uploadPreset,
             cloudName: credentials.cloudName,
             apiKey: credentials.apiKey
@@ -90,21 +87,22 @@ router.get('/:id/download', async (req: AuthRequest, res: Response) => {
         )
         if (!row) return res.status(404).json({ error: 'הקובץ לא נמצא' })
 
-        if (getPublicIdFromCloudinaryUrl(row.file_url, credentials.cloudName) !== publicId) {
+        const reference = getCloudinaryFileFromUrl(row.file_url, credentials.cloudName)
+        if (reference?.publicId !== publicId) {
             console.error('Invalid stored lesson plan file URL')
             return res.status(502).json({ error: 'כתובת הקובץ השמורה אינה תקינה' })
         }
 
-        let sourceResponse = await fetch(row.file_url, { redirect: 'error' })
-        if (!sourceResponse.ok) {
-            const sourceUrl = cloudinary.url(publicId, {
-                resource_type: 'raw',
-                type: 'upload',
-                secure: true,
-                sign_url: true
-            })
-            sourceResponse = await fetch(sourceUrl, { redirect: 'error' })
+        if (reference.type !== 'authenticated') {
+            return res.status(409).json({ error: 'הקובץ טרם הועבר לאחסון מוגן. יש להשלים את העברת הקבצים.' })
         }
+        const sourceUrl = cloudinary.url(publicId, {
+            resource_type: 'raw',
+            type: 'authenticated',
+            secure: true,
+            sign_url: true
+        })
+        const sourceResponse = await fetch(sourceUrl, { redirect: 'error' })
         if (!sourceResponse.ok) {
             console.error('Cloudinary refused lesson plan download:', sourceResponse.status)
             const error = sourceResponse.status === 401 || sourceResponse.status === 403
@@ -119,7 +117,7 @@ router.get('/:id/download', async (req: AuthRequest, res: Response) => {
             : sourceResponse.headers.get('content-type') || 'application/octet-stream')
         res.setHeader('Content-Length', bytes.length)
         res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(row.file_name)}`)
-        res.setHeader('Cache-Control', 'private, max-age=3600')
+        res.setHeader('Cache-Control', 'private, no-store')
         return res.send(bytes)
     } catch (error) {
         console.error('Failed to download lesson plan file:', error)
@@ -146,7 +144,6 @@ router.get('/', async (req: AuthRequest, res: Response) => {
             const existing = grouped.get(row.id)
             if (existing) {
                 existing.files.push({
-                    file_url: row.file_url,
                     file_name: row.file_name,
                     file_type: row.file_type,
                     public_id: publicId
@@ -158,7 +155,6 @@ router.get('/', async (req: AuthRequest, res: Response) => {
                 subject: row.subject,
                 class_name: row.class_name,
                 files: [{
-                    file_url: row.file_url,
                     file_name: row.file_name,
                     file_type: row.file_type,
                     public_id: publicId
@@ -210,13 +206,15 @@ router.post('/', async (req: AuthRequest, res: Response) => {
     if (!credentials) {
         return res.status(503).json({ error: 'העלאת קבצים אינה מוגדרת בשרת' })
     }
-    for (const file of submittedFiles) {
-        if (
-            getPublicIdFromCloudinaryUrl(file.fileUrl, credentials.cloudName) !== file.publicId ||
-            !isValidUploadSignature(file.publicId, file.cloudinaryVersion, file.cloudinarySignature, credentials.apiSecret)
-        ) {
-            return res.status(400).json({ error: 'פרטי הקובץ אינם חתומים על ידי Cloudinary' })
+    try {
+        for (const file of submittedFiles) {
+            if (!await isProtectedUpload(file, credentials)) {
+                return res.status(400).json({ error: 'הקובץ אינו מאומת באחסון המוגן של Cloudinary' })
+            }
         }
+    } catch (error) {
+        console.error('Failed to verify protected lesson plan upload', error)
+        return res.status(502).json({ error: 'לא ניתן לאמת את הקובץ באחסון המוגן' })
     }
 
     try {
@@ -250,7 +248,6 @@ router.post('/', async (req: AuthRequest, res: Response) => {
             subject: inserted[0].subject,
             class_name: inserted[0].class_name,
             files: inserted.map(file => ({
-                file_url: file.file_url,
                 file_name: file.file_name,
                 file_type: file.file_type,
                 public_id: file.public_id
@@ -298,11 +295,8 @@ router.post('/:id/files', async (req: AuthRequest, res: Response) => {
         if (!credentials) {
             return res.status(503).json({ error: 'העלאת קבצים אינה מוגדרת בשרת' })
         }
-        if (
-            getPublicIdFromCloudinaryUrl(file.fileUrl, credentials.cloudName) !== file.publicId ||
-            !isValidUploadSignature(file.publicId, file.cloudinaryVersion, file.cloudinarySignature, credentials.apiSecret)
-        ) {
-            return res.status(400).json({ error: 'פרטי הקובץ אינם חתומים על ידי Cloudinary' })
+        if (!await isProtectedUpload(file, credentials)) {
+            return res.status(400).json({ error: 'הקובץ אינו מאומת באחסון המוגן של Cloudinary' })
         }
 
         const uploader = await sql`
@@ -326,7 +320,6 @@ router.post('/:id/files', async (req: AuthRequest, res: Response) => {
             RETURNING file_url, file_name, file_type, public_id
         `
         return res.status(201).json({
-            file_url: inserted[0].file_url,
             file_name: inserted[0].file_name,
             file_type: inserted[0].file_type,
             public_id: inserted[0].public_id
@@ -377,8 +370,11 @@ router.delete('/:id/files', async (req: AuthRequest, res: Response) => {
 
         let cloudinaryResult: { result?: string }
         try {
+            const fileType = getCloudinaryFileFromUrl(fileRow.file_url, credentials.cloudName)?.type
+            if (!fileType) return res.status(400).json({ error: 'כתובת הקובץ השמורה אינה תקינה' })
             cloudinaryResult = await cloudinary.uploader.destroy(resolvedPublicId, {
                 resource_type: 'raw',
+                type: fileType,
                 invalidate: true
             })
         } catch (error) {
@@ -429,8 +425,11 @@ router.delete('/:id', async (req: AuthRequest, res: Response) => {
 
             let cloudinaryResult: { result?: string }
             try {
+                const fileType = getCloudinaryFileFromUrl(lessonPlan.file_url, credentials.cloudName)?.type
+                if (!fileType) return res.status(400).json({ error: 'כתובת הקובץ השמורה אינה תקינה' })
                 cloudinaryResult = await cloudinary.uploader.destroy(publicId, {
                     resource_type: 'raw',
+                    type: fileType,
                     invalidate: true
                 })
             } catch (error) {
