@@ -121,12 +121,12 @@ export default function Homepage() {
     <div className="page home-page">
       <Navbar />
       <header className="home-header">
-        <h1>מיפוי מענים לתלמידים</h1>
-        <h2 className="home-subtitle">בי"ס עוזיאל - קרית שמונה</h2>
+        <div className="home-title-row">
+          <h1>מיפוי מענים לתלמידים</h1>
+          <h2 className="home-subtitle">בי"ס עוזיאל - קרית שמונה</h2>
+        </div>
         <p className="subtitle">
-          שלום{user?.user_name ? ` ${user.user_name}` : ''}, ברוכים הבאים למערכת מיפוי המענים לתלמידים.
-          <br />
-          כאן תוכלו למלא ולעקוב אחר המענים השונים הניתנים לתלמידים בבית הספר.
+          שלום{user?.user_name ? ` ${user.user_name}` : ''}, כאן אפשר למלא ולעקוב אחר המענים לתלמידים בבית הספר.
         </p>
         <img className="home-logo" src={logo} alt='ביה"ס ממ"ד עוזיאל - תורנ"י מדעי' />
       </header>

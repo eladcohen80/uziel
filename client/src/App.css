@@ -133,7 +133,20 @@ body::before {
 
 .home-header {
   position: relative;
-  padding: 1px 120px 0;
+  padding: 4px 120px 0;
+}
+
+.home-title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.home-title-row h1 {
+  margin: 0;
+  font-size: 26px;
 }
 
 .home-page .subtitle {
@@ -141,15 +154,16 @@ body::before {
 }
 
 .home-subtitle {
-  margin: 0 0 24px;
-  font-size: 24px;
+  margin: 0;
+  font-size: 18px;
   font-weight: 500;
   color: var(--text-h);
 }
 
 .subtitle {
-  font-size: 20px;
-  line-height: 1.6;
+  margin: 6px auto 0;
+  font-size: 16px;
+  line-height: 1.35;
   max-width: 640px;
 }
 
@@ -1016,7 +1030,7 @@ button.danger:hover {
 
 .home-dashboard {
   max-width: 1200px;
-  margin: 28px auto;
+  margin: 12px auto;
   text-align: start;
 }
 
@@ -1025,11 +1039,15 @@ button.danger:hover {
   align-items: end;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 16px;
+  margin-bottom: 8px;
 }
 
 .activity-dashboard-heading h2 {
-  margin-bottom: 4px;
+  margin: 0 0 2px;
+}
+
+.activity-dashboard-heading p {
+  margin: 0;
 }
 
 .activity-current-key {
