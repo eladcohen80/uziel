@@ -77,28 +77,40 @@ router.get('/:id/download', async (req: AuthRequest, res: Response) => {
     }
 
     try {
+        const credentials = getCloudinaryCredentials()
+        if (!credentials) return res.status(503).json({ error: 'אחסון הקבצים אינו מוגדר בשרת' })
+
         const rows = await sql`
             SELECT id, plan_id, file_url, file_name, file_type, public_id
             FROM lesson_plans
             WHERE id = ${req.params.id} OR plan_id = ${req.params.id}
         `
-        const row = rows.find((item: any) => item.public_id === publicId)
-            || rows.find((item: any) => item.id === req.params.id)
+        const row = rows.find(item =>
+            (item.public_id || getPublicIdFromCloudinaryUrl(item.file_url, credentials.cloudName)) === publicId
+        )
         if (!row) return res.status(404).json({ error: 'הקובץ לא נמצא' })
 
-        let sourceUrl = row.file_url
-        let sourceResponse = await fetch(sourceUrl)
+        if (getPublicIdFromCloudinaryUrl(row.file_url, credentials.cloudName) !== publicId) {
+            console.error('Invalid stored lesson plan file URL')
+            return res.status(502).json({ error: 'כתובת הקובץ השמורה אינה תקינה' })
+        }
+
+        let sourceResponse = await fetch(row.file_url, { redirect: 'error' })
         if (!sourceResponse.ok) {
-            sourceUrl = cloudinary.url(publicId, {
+            const sourceUrl = cloudinary.url(publicId, {
                 resource_type: 'raw',
                 type: 'upload',
                 secure: true,
                 sign_url: true
             })
-            sourceResponse = await fetch(sourceUrl)
+            sourceResponse = await fetch(sourceUrl, { redirect: 'error' })
         }
         if (!sourceResponse.ok) {
-            return res.status(502).json({ error: 'לא ניתן להוריד את הקובץ מאחסון הקבצים' })
+            console.error('Cloudinary refused lesson plan download:', sourceResponse.status)
+            const error = sourceResponse.status === 401 || sourceResponse.status === 403
+                ? 'Cloudinary דחה את הגישה לקובץ. יש לבדוק הרשאות והגדרות מסירת PDF/ZIP בחשבון Cloudinary.'
+                : `לא ניתן להוריד את הקובץ מ-Cloudinary (שגיאה ${sourceResponse.status})`
+            return res.status(502).json({ error })
         }
 
         const bytes = Buffer.from(await sourceResponse.arrayBuffer())

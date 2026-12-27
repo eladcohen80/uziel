@@ -227,3 +227,67 @@ test('lesson plans are admin-only and deletion preserves records on failure', as
     cloudinary.uploader.destroy = originalDestroy
   }
 })
+
+test('lesson plan downloads use the requested file and initialize Cloudinary before signing', async () => {
+  const created = await saveLessonPlanFiles(3, ['lesson_plans/download-a.pdf', 'lesson_plans/download-b.pdf'])
+  assert.equal(created.response.status, 201)
+  const publicId = 'lesson_plans/download-b.pdf'
+  const url = `${baseUrl}/api/lesson-plans/${created.body.id}/download?publicId=${encodeURIComponent(publicId)}`
+  const headers = { authorization: `Bearer ${token(3)}` }
+  const originalFetch = global.fetch
+  const requests = []
+  global.fetch = async (input, options) => {
+    if (typeof input === 'string' && input.startsWith('https://res.cloudinary.com/')) {
+      requests.push(input)
+      assert.equal(options.redirect, 'error')
+      return requests.length === 1
+        ? new Response('', { status: 401 })
+        : new Response('%PDF-test', { headers: { 'content-type': 'application/pdf' } })
+    }
+    return originalFetch(input, options)
+  }
+  try {
+    cloudinary.config({ cloud_name: '', api_key: '', api_secret: '' })
+    const response = await fetch(url, { headers })
+    assert.equal(response.status, 200)
+    assert.equal(await response.text(), '%PDF-test')
+    assert.match(response.headers.get('content-type'), /application\/pdf/)
+    assert.equal(requests.length, 2)
+    assert.match(requests[0], /download-b\.pdf$/)
+    assert.match(requests[1], /\/s--[^/]+--\//)
+
+    const missing = await fetch(
+      `${baseUrl}/api/lesson-plans/${created.body.id}/download?publicId=${encodeURIComponent('lesson_plans/not-in-plan.pdf')}`,
+      { headers }
+    )
+    assert.equal(missing.status, 404)
+    assert.equal(requests.length, 2)
+
+    const forbidden = await fetch(url, { headers: { authorization: `Bearer ${token(1)}` } })
+    assert.equal(forbidden.status, 403)
+  } finally {
+    global.fetch = originalFetch
+  }
+})
+
+test('upstream authorization failures are reported without logging users out', async () => {
+  const created = await saveLessonPlan(3, 'lesson_plans/blocked.pdf')
+  assert.equal(created.response.status, 201)
+  const originalFetch = global.fetch
+  global.fetch = async (input, options) => {
+    if (typeof input === 'string' && input.startsWith('https://res.cloudinary.com/')) {
+      return new Response('', { status: 401 })
+    }
+    return originalFetch(input, options)
+  }
+  try {
+    const response = await fetch(
+      `${baseUrl}/api/lesson-plans/${created.body.id}/download?publicId=${encodeURIComponent('lesson_plans/blocked.pdf')}`,
+      { headers: { authorization: `Bearer ${token(3)}` } }
+    )
+    assert.equal(response.status, 502)
+    assert.match((await response.json()).error, /Cloudinary/)
+  } finally {
+    global.fetch = originalFetch
+  }
+})

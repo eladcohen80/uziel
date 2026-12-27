@@ -4,8 +4,11 @@ export function getCachedFile(url: string, fetchFile: (url: string) => Promise<R
   const cached = fileCache.get(url)
   if (cached) return cached
 
-  const pending = fetchFile(url).then(response => {
-    if (!response.ok) throw new Error(`הורדת הקובץ נכשלה (שגיאה ${response.status})`)
+  const pending = fetchFile(url).then(async response => {
+    if (!response.ok) {
+      const body: { error?: unknown } = await response.json().catch(() => ({}))
+      throw new Error(typeof body.error === 'string' ? body.error : `הורדת הקובץ נכשלה (שגיאה ${response.status})`)
+    }
     return response.blob()
   }).catch(error => {
     fileCache.delete(url)
