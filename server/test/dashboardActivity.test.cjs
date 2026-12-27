@@ -84,6 +84,7 @@ test('weekly activity is scoped to the logged-in user and groups lesson plan fil
   assert.equal(res.body.forms_sent.length, 0)
   assert.equal(res.body.pupil_changes.length, 0)
   const currentWeek = res.body.weeks[res.body.weeks.length - 1].week_start
+  assert.equal(new Date(`${currentWeek}T12:00:00`).getDay(), 6)
   const currentCounts = Object.fromEntries(
     res.body.weeks.filter(row => row.week_start === currentWeek).map(row => [row.metric, row.count])
   )

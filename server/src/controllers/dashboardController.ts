@@ -28,9 +28,12 @@ export async function getWeeklyActivity(req: AuthRequest, res: Response) {
         const activity = await sql`
             WITH bounds AS (
                 SELECT
-                    (date_trunc('week', now() AT TIME ZONE 'Asia/Jerusalem') - interval '7 weeks')::date AS first_week,
-                    date_trunc('week', now() AT TIME ZONE 'Asia/Jerusalem')::date AS current_week,
-                    (date_trunc('week', now() AT TIME ZONE 'Asia/Jerusalem') + interval '1 week')::date AS next_week
+                    ((now() AT TIME ZONE 'Asia/Jerusalem')::date -
+                        ((extract(dow from (now() AT TIME ZONE 'Asia/Jerusalem'))::integer - 6 + 7) % 7) - 49)::date AS first_week,
+                    ((now() AT TIME ZONE 'Asia/Jerusalem')::date -
+                        ((extract(dow from (now() AT TIME ZONE 'Asia/Jerusalem'))::integer - 6 + 7) % 7))::date AS current_week,
+                    ((now() AT TIME ZONE 'Asia/Jerusalem')::date -
+                        ((extract(dow from (now() AT TIME ZONE 'Asia/Jerusalem'))::integer - 6 + 7) % 7) + 7)::date AS next_week
             ),
             weeks AS (
                 SELECT generate_series(first_week::timestamp, current_week::timestamp, interval '1 week')::date AS week_start
@@ -105,9 +108,11 @@ export async function getWeeklyActivity(req: AuthRequest, res: Response) {
                     LEFT JOIN consent_forms c ON c.id = l.consent_form_id
                     WHERE l.created_by = ${targetUserId}
                         AND (l.created_at AT TIME ZONE 'Asia/Jerusalem')::date >=
-                            (date_trunc('week', now() AT TIME ZONE 'Asia/Jerusalem') - interval '7 weeks')::date
+                            (((now() AT TIME ZONE 'Asia/Jerusalem')::date -
+                                ((extract(dow from (now() AT TIME ZONE 'Asia/Jerusalem'))::integer - 6 + 7) % 7) - 49))::date
                         AND (l.created_at AT TIME ZONE 'Asia/Jerusalem')::date <
-                            (date_trunc('week', now() AT TIME ZONE 'Asia/Jerusalem') + interval '1 week')::date
+                            (((now() AT TIME ZONE 'Asia/Jerusalem')::date -
+                                ((extract(dow from (now() AT TIME ZONE 'Asia/Jerusalem'))::integer - 6 + 7) % 7) + 7))::date
                     ORDER BY l.created_at DESC
                     LIMIT 100
                 `
@@ -118,9 +123,11 @@ export async function getWeeklyActivity(req: AuthRequest, res: Response) {
                     JOIN pupils_view p ON p.id = a.pupil_id
                     WHERE a.user_id = ${targetUserId}
                         AND (a.occurred_at AT TIME ZONE 'Asia/Jerusalem')::date >=
-                            (date_trunc('week', now() AT TIME ZONE 'Asia/Jerusalem') - interval '7 weeks')::date
+                            (((now() AT TIME ZONE 'Asia/Jerusalem')::date -
+                                ((extract(dow from (now() AT TIME ZONE 'Asia/Jerusalem'))::integer - 6 + 7) % 7) - 49))::date
                         AND (a.occurred_at AT TIME ZONE 'Asia/Jerusalem')::date <
-                            (date_trunc('week', now() AT TIME ZONE 'Asia/Jerusalem') + interval '1 week')::date
+                            (((now() AT TIME ZONE 'Asia/Jerusalem')::date -
+                                ((extract(dow from (now() AT TIME ZONE 'Asia/Jerusalem'))::integer - 6 + 7) % 7) + 7))::date
                     ORDER BY a.occurred_at DESC
                     LIMIT 100
                 `
