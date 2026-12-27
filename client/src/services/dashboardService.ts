@@ -13,6 +13,7 @@ export type WeeklyActivity = {
 export type DashboardFormLink = {
   id: string
   week_start: string
+  pupil_id: string
   created_at: string
   form_type: FormType
   pupil_name: string

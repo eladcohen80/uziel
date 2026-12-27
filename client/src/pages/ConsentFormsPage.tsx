@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import { consentFields } from '../utils/consentFields'
 import { getPupils } from '../services/pupilService'
@@ -182,6 +183,7 @@ function ConsentDialog({ selected, busy, error, secondLink, secondLinkNotice, on
 }
 
 export default function ConsentFormsPage() {
+  const [searchParams] = useSearchParams()
   const [pupils, setPupils] = useState<Pupil[]>([])
   const [pupilId, setPupilId] = useState('')
   const [pupilSearch, setPupilSearch] = useState('')
@@ -217,10 +219,21 @@ export default function ConsentFormsPage() {
 
   useEffect(() => {
     let active = true
-    getPupils().then(result => { if (active) setPupils(result) })
+    getPupils().then(result => {
+      if (!active) return
+      setPupils(result)
+      const requestedPupilId = searchParams.get('pupil_id')
+      if (requestedPupilId) {
+        const requestedPupil = result.find(pupil => pupil.id === requestedPupilId)
+        if (requestedPupil) {
+          choosePupil(requestedPupil.id)
+          setPupilSearch(requestedPupil.name)
+        }
+      }
+    })
       .catch(() => { if (active) setError('שגיאה בטעינת התלמידים') })
     return () => { active = false }
-  }, [])
+  }, [searchParams])
 
   useEffect(() => {
     let active = true
@@ -239,13 +252,19 @@ export default function ConsentFormsPage() {
           if (active) {
             setSummaries(forms)
             setLinks(formLinks)
+            const requestedLinkId = searchParams.get('link_id')
+            if (requestedLinkId) {
+              window.requestAnimationFrame(() => {
+                document.getElementById(`form-link-${requestedLinkId}`)?.scrollIntoView({ block: 'center' })
+              })
+            }
           }
         })
         .catch(() => { if (active) setError('שגיאה בטעינת הטפסים והקישורים') })
         .finally(() => { if (active) setLoading(false) })
     }
     return () => { active = false }
-  }, [pupilId])
+  }, [pupilId, searchParams])
 
   function choosePupil(id: string) {
     setPupilId(id)
@@ -557,7 +576,7 @@ export default function ConsentFormsPage() {
             {loading ? <p>טוען קישורים...</p> : !links.some(link => link.form_type === formType) ? <p>לא נוצרו קישורים לתלמיד/ה.</p> :
               <ul>{links.filter(link => link.form_type === formType).map(link => {
                 const status = { used: 'נשלח', revoked: 'בוטל', expired: 'פג תוקף', pending: 'נשלח — ממתין להחזרה', superseded: 'הטופס כבר נחתם' }[link.status]
-                return <li key={link.id}>
+                return <li key={link.id} id={`form-link-${link.id}`}>
                   {link.consent_form_id ? 'חתימת הורה נוסף' : 'מילוי טופס חדש'} — נוצר {new Date(link.created_at).toLocaleString('he-IL')} — {status} — תוקף עד {new Date(link.expires_at).toLocaleString('he-IL')}
                   {link.status === 'pending' && <button type="button" disabled={busy} onClick={() => revoke(link.id)}>ביטול קישור</button>}
                 </li>

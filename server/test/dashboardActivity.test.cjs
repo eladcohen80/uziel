@@ -44,7 +44,7 @@ before(async () => {
     CREATE TABLE teachers (id UUID PRIMARY KEY, name TEXT NOT NULL, user_id INTEGER);
     CREATE TABLE users (user_id INTEGER PRIMARY KEY, user_name TEXT NOT NULL, role TEXT NOT NULL);
     CREATE TABLE form_links (
-      id UUID PRIMARY KEY, created_by INTEGER, created_at TIMESTAMPTZ NOT NULL, form_type TEXT,
+      id UUID PRIMARY KEY, created_by INTEGER, pupil_id UUID, created_at TIMESTAMPTZ NOT NULL, form_type TEXT,
       pupil_name TEXT, class_name TEXT, consent_form_id UUID, signature_field TEXT,
       used_at TIMESTAMPTZ, revoked_at TIMESTAMPTZ, expires_at TIMESTAMPTZ
     );
@@ -80,8 +80,8 @@ before(async () => {
       ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', current_date, 'מעקב', 'מחנכ/ת- דנה ישראלי', 'סיכום', 'המלצה', '${pupilId}'),
       ('dddddddd-dddd-4ddd-8ddd-dddddddddddd', current_date, 'פגישה אחרת', 'מחנכ/ת- מורה אחרת', 'סיכום', 'המלצה', '${otherPupilId}');
     INSERT INTO form_links VALUES
-      ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', ${userId}, now(), 'psychological-intervention', 'תלמידה', 'א1', NULL, NULL, NULL, NULL, now() + interval '7 days'),
-      ('ffffffff-ffff-4fff-8fff-ffffffffffff', ${otherUserId}, now(), 'therapy-referral', 'תלמיד אחר', 'א1', NULL, NULL, NULL, NULL, now() + interval '7 days');
+      ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', ${userId}, '${pupilId}', now(), 'psychological-intervention', 'תלמידה', 'א1', NULL, NULL, NULL, NULL, now() + interval '7 days'),
+      ('ffffffff-ffff-4fff-8fff-ffffffffffff', ${otherUserId}, '${otherPupilId}', now(), 'therapy-referral', 'תלמיד אחר', 'א1', NULL, NULL, NULL, NULL, now() + interval '7 days');
     INSERT INTO lesson_plans VALUES
       ('11111111-1111-4111-8111-111111111111', '${planId}', 'מערך', 'א1', 'https://example.com/a.pdf', 'a.pdf', 'pdf', ${userId}, now()),
       ('22222222-2222-4222-8222-222222222222', '${planId}', 'מערך', 'א1', 'https://example.com/b.pdf', 'b.pdf', 'pdf', ${userId}, now()),

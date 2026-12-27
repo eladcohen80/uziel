@@ -145,7 +145,7 @@ export async function getWeeklyActivity(req: AuthRequest, res: Response) {
         }
         failureStage = 'forms-list'
         formsSent = await sql`
-                    SELECT l.id, l.created_at, l.form_type, l.pupil_name, l.class_name,
+                    SELECT l.id, l.pupil_id, l.created_at, l.form_type, l.pupil_name, l.class_name,
                         (l.consent_form_id IS NOT NULL) AS second_signature,
                         to_char(
                             ((l.created_at AT TIME ZONE 'Asia/Jerusalem')::date -

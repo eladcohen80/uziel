@@ -11,6 +11,7 @@ import {
 } from '../services/lessonPlanService'
 import type { LessonPlan, LessonPlanUploadFile } from '../types/LessonPlan'
 import { CLASSES, classLabel } from '../utils/grades'
+import { downloadCachedFile, getCachedFile } from '../utils/fileCache'
 
 function formatUploadDate(value: string) {
   return new Date(value).toLocaleDateString('he-IL')
@@ -35,7 +36,12 @@ export default function LessonPlansPage() {
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [deletingFileKey, setDeletingFileKey] = useState<string | null>(null)
   const [addingFilePlanId, setAddingFilePlanId] = useState<string | null>(null)
+  const [selectedPlan, setSelectedPlan] = useState<LessonPlan | null>(null)
+  const [preview, setPreview] = useState<{ fileName: string; url: string; file: LessonPlan['files'][number] } | null>(null)
+  const [previewError, setPreviewError] = useState('')
+  const [previewLoading, setPreviewLoading] = useState(false)
   const requestedClass = searchParams.get('class')
+  const requestedPlanId = searchParams.get('plan')
   const selectedClass = requestedClass && CLASSES.includes(requestedClass) ? requestedClass : null
 
   const classCards = useMemo(() => CLASSES.map(name => ({
@@ -68,7 +74,12 @@ export default function LessonPlansPage() {
     let active = true
     getLessonPlans()
       .then(plans => {
-        if (active) setLessonPlans(plans)
+        if (active) {
+          setLessonPlans(plans)
+          if (requestedPlanId) {
+            setSelectedPlan(plans.find(plan => plan.id === requestedPlanId) ?? null)
+          }
+        }
       })
       .catch(() => {
         if (active) setLoadError('טעינת מערכי השיעור נכשלה')
@@ -77,7 +88,7 @@ export default function LessonPlansPage() {
         if (active) setLoading(false)
       })
     return () => { active = false }
-  }, [])
+  }, [requestedPlanId])
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -148,6 +159,35 @@ export default function LessonPlansPage() {
       setDeleteError(addFailure instanceof Error ? addFailure.message : 'הוספת הקובץ נכשלה')
     } finally {
       setAddingFilePlanId(null)
+    }
+  }
+
+  async function previewFile(file: LessonPlan['files'][number]) {
+    setPreviewError('')
+    setPreviewLoading(true)
+    try {
+      const blob = await getCachedFile(file.file_url)
+      const objectUrl = URL.createObjectURL(blob)
+      setPreview({ fileName: file.file_name, url: objectUrl, file })
+    } catch (previewFailure) {
+      setPreviewError(previewFailure instanceof Error ? previewFailure.message : 'לא ניתן להציג את הקובץ')
+    } finally {
+      setPreviewLoading(false)
+    }
+  }
+
+  function closePreview() {
+    if (preview) URL.revokeObjectURL(preview.url)
+    setPreview(null)
+    setPreviewError('')
+  }
+
+  async function downloadFile(file: LessonPlan['files'][number]) {
+    setPreviewError('')
+    try {
+      await downloadCachedFile(file.file_url, file.file_name)
+    } catch (downloadFailure) {
+      setPreviewError(downloadFailure instanceof Error ? downloadFailure.message : 'הורדת הקובץ נכשלה')
     }
   }
 
@@ -257,6 +297,20 @@ export default function LessonPlansPage() {
                           <a href={file.file_url} target="_blank" rel="noreferrer">
                             {file.file_name}
                           </a>
+                          <button
+                            type="button"
+                            className="lesson-plan-file-preview"
+                            disabled={previewLoading}
+                            onClick={() => { void previewFile(file) }}
+                          >
+                            תצוגה מקדימה
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => { void downloadFile(file) }}
+                          >
+                            הורדת קובץ
+                          </button>
                           {plan.can_delete && (
                             <button
                               type="button"
@@ -321,6 +375,59 @@ export default function LessonPlansPage() {
           <p className="lesson-plan-empty">לא נמצאו כיתות או מערכי שיעור מתאימים לחיפוש</p>
         )}
       </section>
+      {selectedPlan && (
+        <div className="modal-overlay" onClick={() => setSelectedPlan(null)}>
+          <section className="pupil-card lesson-plan-details-card" role="dialog" aria-modal="true" onClick={event => event.stopPropagation()}>
+            <h2>{selectedPlan.subject}</h2>
+            <dl>
+              <div><dt>כיתה</dt><dd>{classLabel(selectedPlan.class_name)}</dd></div>
+              <div><dt>תאריך הוספה</dt><dd>{formatUploadDate(selectedPlan.uploaded_at)}</dd></div>
+              <div><dt>קבצים</dt><dd>
+                {selectedPlan.files.map(file => (
+                  <div className="lesson-plan-details-file" key={file.public_id}>
+                    <a href={file.file_url} target="_blank" rel="noreferrer">{file.file_name}</a>
+                    <div className="lesson-plan-details-file-actions">
+                      <button type="button" disabled={previewLoading} onClick={() => { void previewFile(file) }}>תצוגה מקדימה</button>
+                      <button type="button" onClick={() => { void downloadFile(file) }}>הורדת קובץ</button>
+                    </div>
+                  </div>
+                ))}
+              </dd></div>
+            </dl>
+            <div className="pupil-card-actions">
+              <button type="button" onClick={() => setSelectedPlan(null)}>סגירה</button>
+            </div>
+          </section>
+        </div>
+      )}
+      {preview && (
+        <div className="modal-overlay modal-top" onClick={closePreview}>
+          <section className="pupil-card lesson-plan-preview-card" role="dialog" aria-modal="true" onClick={event => event.stopPropagation()}>
+            <div className="lesson-plan-preview-heading">
+              <h2>{preview.fileName}</h2>
+              <button type="button" onClick={closePreview}>סגירה</button>
+            </div>
+            {preview.fileName.toLowerCase().endsWith('.pdf') ? (
+              <iframe title={`תצוגה מקדימה של ${preview.fileName}`} src={preview.url} />
+            ) : (
+              <div className="lesson-plan-preview-document">
+                <p>תצוגת PDF מלאה זמינה בקובצי PDF. ניתן להוריד את הקובץ ולפתוח אותו במחשב.</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void downloadFile(preview.file)
+                  }}
+                >
+                  הורדת קובץ
+                </button>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+      {previewError && (
+        <div className="lesson-plan-preview-error" role="alert">{previewError}</div>
+      )}
     </div>
   )
 }

@@ -731,14 +731,22 @@ body::before {
 
 .lesson-plan-card-file {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 
 .lesson-plan-card-file a {
+  flex: 1 1 160px;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.lesson-plan-card-file button {
+  flex: 0 0 auto;
+  padding: 5px 8px;
+  font-size: 0.85rem;
 }
 
 .lesson-plan-file-delete {
@@ -1220,6 +1228,69 @@ button.danger:hover {
 
 .activity-list button strong {
   color: var(--text-h);
+}
+
+.lesson-plan-details-card dd {
+  display: grid;
+  gap: 6px;
+}
+
+.lesson-plan-details-card dd a {
+  color: #355b37;
+  font-weight: 600;
+}
+
+.lesson-plan-details-file,
+.lesson-plan-details-file-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.lesson-plan-preview-card {
+  max-width: 900px;
+  height: min(85vh, 760px);
+  display: flex;
+  flex-direction: column;
+}
+
+.lesson-plan-preview-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.lesson-plan-preview-card iframe {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.lesson-plan-preview-document {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  flex: 1;
+  gap: 12px;
+  text-align: center;
+}
+
+.lesson-plan-preview-error {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  z-index: 130;
+  transform: translateX(-50%);
+  padding: 10px 14px;
+  border: 1px solid var(--danger);
+  border-radius: 8px;
+  background: var(--surface);
+  color: #8b3a22;
+  box-shadow: var(--shadow);
 }
 
 .activity-week-label {
@@ -1978,6 +2049,10 @@ td.actions button + button {
 
 .meeting-details-card dl > div:nth-last-child(-n + 2) {
   grid-column: 1 / -1;
+}
+
+.meeting-details-card dl > div:nth-last-child(-n + 2) dd {
+  text-align: right;
 }
 
 @media (max-width: 700px) {

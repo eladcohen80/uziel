@@ -204,7 +204,7 @@ export default function Homepage() {
                   ? <ul className="activity-list">
                     {activity.forms_sent.filter(item => item.week_start === selectedBar.week).map(link =>
                       <li key={link.id}>
-                        <button type="button" onClick={() => navigate('/forms')}>
+                        <button type="button" onClick={() => navigate(`/forms?pupil_id=${encodeURIComponent(link.pupil_id)}&link_id=${encodeURIComponent(link.id)}`)}>
                           <strong>{formTypes.find(type => type.id === link.form_type)?.name ?? 'טופס'}</strong>
                           <span>{link.pupil_name} ({link.class_name}) — {formatActivityDate(link.created_at)} — {linkStatuses[link.status]}</span>
                         </button>
@@ -217,7 +217,7 @@ export default function Homepage() {
                   ? <ul className="activity-list">
                     {(activity.lesson_plans ?? []).filter(item => item.week_start === selectedBar.week).map(plan =>
                       <li key={plan.id}>
-                        <button type="button" onClick={() => navigate('/lesson-plans')}>
+                        <button type="button" onClick={() => navigate(`/lesson-plans?class=${encodeURIComponent(plan.class_name)}&plan=${encodeURIComponent(plan.id)}`)}>
                           <strong>{plan.subject}</strong>
                           <span>כיתה {plan.class_name} — {formatActivityDate(plan.uploaded_at)}</span>
                         </button>
